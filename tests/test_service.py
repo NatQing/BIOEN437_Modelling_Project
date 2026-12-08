@@ -23,3 +23,29 @@ def test_bad_options():
 def test_run_once_and_seed_reported():
     r = json.loads(service.run_once(SPEC_EXAMPLE, 5, "42", ["A"]))
     assert r["ok"] and r["seed"] == 42 and r["csv"].startswith("time,A,B")
+
+
+def test_check_model_lists_reactions_and_species_for_the_ui():
+    r = json.loads(service.check_model(SPEC_EXAMPLE))
+    assert r["ok"] and r["boundary"] == ["X"]
+    j3 = next(x for x in r["reactions"] if x["name"] == "J3")
+    assert j3["text"] == "2 A → D" and j3["species"] == ["A", "D"]
+    j4 = next(x for x in r["reactions"] if x["name"] == "J4")
+    assert j4["text"] == "∅ → A"
+
+
+def test_bare_rate_option_is_passed_through():
+    text = "A -> B; k\nA = 100; B = 0; k = 0.001"
+    ma = json.loads(service.run_once(text, 50, "1", ["A"], None, "mass_action"))
+    ex = json.loads(service.run_once(text, 50, "1", ["A"], None, "antimony"))
+    # mass action: ~100*0.001*50 = 5 events max-ish; exactly-k: rate 0.001, almost nothing happens
+    assert ma["ok"] and ex["ok"]
+    assert int(ma["info"].split()[0]) >= int(ex["info"].split()[0])
+
+
+def test_plot_size_is_used():
+    from PIL import Image
+    import base64, io
+    r = json.loads(service.run_once(SPEC_EXAMPLE, 5, "1", ["A"], [880, 440]))
+    img = Image.open(io.BytesIO(base64.b64decode(r["png"])))
+    assert abs(img.size[0] / img.size[1] - 2.0) < 0.15

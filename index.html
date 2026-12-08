@@ -11,40 +11,69 @@
     <h1>Stochastic Simulation Platform</h1>
     <span id="status">Loading Python…</span>
   </header>
+
   <main>
-    <section class="left">
-      <div class="row">
-        <select id="example" aria-label="Example models"></select>
-        <label class="file">Upload model<input id="upload" type="file" accept=".txt,.ant,.antimony,text/plain" hidden></label>
+    <!-- 1. model -->
+    <section id="editor" class="panel">
+      <div class="panel-head">
+        <h2>Model</h2>
+        <select id="example" aria-label="Example models" title="Load an example model"></select>
+        <label class="btn small" title="Load a model from a text file">Upload<input id="upload" type="file" accept=".txt,.ant,.antimony,text/plain" hidden></label>
       </div>
-      <textarea id="model" spellcheck="false" aria-label="Reaction model"></textarea>
+      <textarea id="model" spellcheck="false" wrap="off" aria-label="Reaction model (Antimony)"
+        placeholder="Paste an Antimony model here, e.g.&#10;J1: A -> B; k1*A&#10;A = 100; B = 0; k1 = 0.1"></textarea>
       <div id="error" role="alert" hidden></div>
+    </section>
 
-      <fieldset>
-        <legend>Options</legend>
-        <div class="grid">
+    <!-- 2. controls -->
+    <section id="controls" class="panel">
+      <div class="runbar">
+        <button id="run-once" class="primary" disabled title="One stochastic trajectory (step plot)">Run once</button>
+        <button id="run-ens" class="primary" disabled title="N runs: mean ± 1 SD">Run ensemble</button>
+      </div>
+
+      <div class="card">
+        <h3>Options</h3>
+        <div class="fields">
           <label>End time <input id="tend" type="number" min="0" step="any" value="10"></label>
-          <label>Seed (blank = random) <input id="seed" type="number" min="0" step="1" placeholder="random"></label>
-          <label>Runs N <input id="nruns" type="number" min="1" step="1" value="200"></label>
           <label>Grid spacing <input id="dt" type="number" min="0" step="any" value="0.5"></label>
+          <label>Runs N <input id="nruns" type="number" min="1" step="1" value="200"></label>
+          <label>Seed <input id="seed" type="number" min="0" step="1" placeholder="random"></label>
         </div>
-        <div id="species-box"><span class="hint">Species to plot:</span> <span id="species"></span></div>
-        <label class="inline"><input id="overlay" type="checkbox"> Overlay individual runs</label>
-      </fieldset>
+        <label class="field-wide"><span>Bare rate constant (<code>; k</code>)</span>
+          <select id="bare" title="How a rate that is just a constant is read">
+            <option value="mass_action">mass action: k × reactants (default)</option>
+            <option value="antimony">exactly k, as in Tellurium</option>
+          </select>
+        </label>
+        <label class="check"><input id="overlay" type="checkbox"> Overlay individual runs</label>
+      </div>
 
-      <div class="buttons">
-        <button id="run-once" disabled>Run once</button>
-        <button id="run-ens" disabled>Run ensemble</button>
+      <div class="card grow">
+        <div class="card-head">
+          <h3>Plot variables</h3>
+          <span class="spacer"></span>
+          <button id="sel-all" class="link" type="button">All</button>
+          <button id="sel-none" class="link" type="button">None</button>
+        </div>
+        <div id="tree" class="tree"><p class="hint">Variables appear here once the model is valid.</p></div>
+      </div>
+
+      <div class="actions">
         <button id="dl-csv" disabled>Download CSV</button>
         <button id="export" disabled>Export Antimony</button>
         <button id="validate" disabled>Validation tests</button>
       </div>
     </section>
 
-    <section class="right">
+    <!-- 3. results -->
+    <section id="results" class="panel">
+      <div class="panel-head">
+        <h2>Results</h2>
+        <span id="info" class="hint"></span>
+      </div>
       <progress id="progress" value="0" max="100" hidden></progress>
-      <div id="info" class="hint"></div>
-      <div id="output"><p class="hint">Enter a model and press <b>Run once</b> or <b>Run ensemble</b>.</p></div>
+      <div id="output"><p class="hint">Choose an example or paste a model, then press <b>Run once</b> or <b>Run ensemble</b>.</p></div>
     </section>
   </main>
   <script type="module" src="static/app.js"></script>
