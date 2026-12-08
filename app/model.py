@@ -4,7 +4,7 @@ from math import factorial
 
 import numpy as np
 
-from .ratelaw import compile_rate
+from .ratelaw import compile_rate, ordered_names
 
 
 @dataclass
@@ -46,18 +46,35 @@ class Model:
         return [f(counts) for f, _ in self.compile()]
 
     def compile(self):
-        """Plain lists used by the simulation loop: (propensity_function, [(species_idx, delta)])."""
+        """What the simulation loop needs: propensity functions, species changes per reaction, and for each
+        reaction the reactions whose propensity must be recomputed after it fires."""
         index = {s: i for i, s in enumerate(self.species)}
         N = self.stoichiometry_matrix()
-        compiled = []
+        funcs, changes, depends = [], [], []
         for j, r in enumerate(self.reactions):
-            changes = [(i, int(N[i, j])) for i in range(len(self.species)) if N[i, j] != 0]
+            changes.append([(i, int(N[i, j])) for i in range(len(self.species)) if N[i, j] != 0])
             if r.rate_ast is not None:
-                f = compile_rate(r.rate_ast, index, self.constants, r.name)
+                funcs.append(compile_rate(r.rate_ast, index, self.constants, r.name))
+                depends.append({index[n] for n in ordered_names(r.rate_ast) if n in index})
             else:
-                f = mass_action_fn(self.constants[r.rate_name], [(index[s], n) for s, n in r.reactants.items()])
-            compiled.append((f, changes))
-        return compiled
+                pairs = [(index[s], n) for s, n in r.reactants.items()]
+                funcs.append(mass_action_fn(self.constants[r.rate_name], pairs))
+                depends.append({i for i, _ in pairs})
+        affected = []
+        for j in range(len(self.reactions)):
+            changed = {i for i, _ in changes[j]}
+            affected.append([k for k in range(len(self.reactions)) if depends[k] & changed])
+        return CompiledModel(funcs, changes, affected)
+
+
+@dataclass
+class CompiledModel:
+    funcs: list      # funcs[j](counts) -> propensity of reaction j
+    changes: list    # changes[j] = [(species_index, delta), ...]
+    affected: list   # affected[j] = reactions to recompute after reaction j fires
+
+    def __iter__(self):
+        return iter(zip(self.funcs, self.changes))
 
 
 def ways(n, s):
@@ -81,9 +98,16 @@ def mass_action_fn(k, pairs):
     """Function counts -> mass-action propensity for one reaction."""
     if not pairs:
         return lambda c: k
-    if len(pairs) == 1 and pairs[0][1] == 1:
-        i = pairs[0][0]
-        return lambda c: k * c[i]
+    # Specialised forms; they give exactly the same floating-point values as the generic product.
+    if len(pairs) == 1:
+        i, s = pairs[0]
+        if s == 1:
+            return lambda c: k * c[i]
+        if s == 2:
+            return lambda c: k * (c[i] * (c[i] - 1) / 2)
+    if len(pairs) == 2 and pairs[0][1] == 1 and pairs[1][1] == 1:
+        i, j = pairs[0][0], pairs[1][0]
+        return lambda c: k * c[i] * c[j]
     return lambda c: propensity(k, pairs, c)
 
 

@@ -62,14 +62,15 @@ class RunState:
         """Simulate until the next event would fall after `t_end` (returns True: the run is complete up
         to t_end) or until `max_steps` events have fired (returns False: call again to continue)."""
         rng, counts = self.rng, self.counts
+        funcs, changes, affected = compiled.funcs, compiled.changes, compiled.affected
         limit = inf if max_steps is None else max_steps
         steps = 0
+        if self.absorbed:
+            self.t_done = inf
+            return True
+        a = [f(counts) for f in funcs]       # all propensities once; afterwards only those that can change
         while True:
-            if self.absorbed:
-                self.t_done = inf
-                return True
-            # step 2: propensities and their sum
-            a = [f(counts) for f, _ in compiled]
+            # step 2: sum of the propensities
             a0 = sum(a)
             # step 3: nothing can happen any more
             if a0 <= 0:
@@ -97,8 +98,10 @@ class RunState:
             if chosen is None:  # rounding: fall back to the last reaction that can fire
                 chosen = max(j for j, aj in enumerate(a) if aj > 0)
             # step 6: apply, advance time, record
-            for i, delta in compiled[chosen][1]:
+            for i, delta in changes[chosen]:
                 counts[i] += delta
+            for r in affected[chosen]:
+                a[r] = funcs[r](counts)
             self.t += self.pending
             self.pending = None
             self._tbuf.append(self.t)
