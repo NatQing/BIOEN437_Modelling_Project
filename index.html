@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stochastic Simulation Platform</title>
-  <link rel="stylesheet" href="static/style.css?v=20261208f">
+  <link rel="stylesheet" href="static/style.css?v=20261208g">
 </head>
 <body>
   <header>
@@ -53,6 +53,10 @@
             <button id="new-seed" type="button" title="Discard the stored runs and use a new random seed">New</button></span>
           </label>
         </div>
+        <label class="field-wide"><span>Threads (ensemble runs)</span>
+          <select id="threads" title="Extra Python engines that simulate runs in parallel. Results are identical for any number of threads.">
+          </select>
+        </label>
         <label class="field-wide"><span>Bare rate constant (<code>; k</code>)</span>
           <select id="bare" title="How a rate that is just a constant is read">
             <option value="mass_action">mass action: k × reactants (default)</option>
@@ -89,6 +93,6 @@
       <div id="output"><p class="hint">Choose an example or paste a model, then press <b>Run once</b> or <b>Run ensemble</b>.</p></div>
     </section>
   </main>
-  <script type="module" src="static/app.js?v=20261208f"></script>
+  <script type="module" src="static/app.js?v=20261208g"></script>
 </body>
 </html>

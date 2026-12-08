@@ -51,6 +51,22 @@ for the next event, so an extended or truncated experiment is **identical** to a
 seed to continue from there. A stopped single run is valid up to the time it reached.
 Limit: 20 million stored events (a clear error is shown beyond that).
 
+## Threads
+
+The **Threads** option (default *Auto*: all logical cores but one, at most 8) speeds up ensembles. The runs of an
+ensemble are independent, so extra Web Workers (`static/helper.js`, each a small Pyodide + NumPy engine) take batches
+of runs, advance them for about a quarter of a second and hand back the new state and the events they produced.
+The main worker stores everything and also simulates. Helpers start only when a job lasts more than ~0.4 s and are
+released after two idle minutes.
+
+Results do not depend on the thread count: run *i* only ever uses the random stream of `(seed, i)`, and a run's
+state (counts, time, the drawn waiting time, generator state) moves between workers exactly. `tests/test_threads.py`
+checks bit-identical events for 1, 3 and 7 simulated workers with random batch sizes and time budgets, plus extending
+N and the end time. Pause and Stop wait for the in-flight batches (a fraction of a second). The CPU meter adds up
+all threads (100% = one core). Measured in headless Chromium on 4 cores: 2500 runs of the Lotka-Volterra sample,
+61.7 s on 1 thread vs 26.4 s on 4, identical CSV. The simulation loop itself also got faster (propensities are
+updated only for reactions affected by the one that fired).
+
 ## Samples
 `examples/*.ant`, listed in `examples/index.json` and shown in the page's example menu: spec example, birth-death,
 enzyme kinetics, Michaelis-Menten (rate law; with a function, inhibitor and reversible step), Lotka-Volterra,

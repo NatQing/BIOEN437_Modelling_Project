@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const VERSION = "20261208f";   // bump when files change so browsers do not mix old and new files
+const VERSION = "20261208g";   // bump when files change so browsers do not mix old and new files
 const worker = new Worker(`static/worker.js?v=${VERSION}`);
 let nextId = 1;
 const pending = new Map();       // call id -> { resolve, onProgress, onPreview }
@@ -11,14 +11,14 @@ let lastKind = "ensemble";
 
 // ---------- talking to the Python worker ----------
 function showStats(m) {
-  const pct = Math.round(100 * m.cpu);
+  const pct = Math.round(100 * m.cpu);                       // 100% = one full core
   $("stat-cpu").querySelector("b").textContent = `${pct}%`;
   const bar = $("stat-cpu").querySelector("i");
-  bar.style.width = `${pct}%`;
+  bar.style.width = `${Math.min(100, 100 * m.cpu / Math.max(1, Math.min(CORES, m.threads || 1)))}%`;
   const mb = (bytes) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0);
   const cores = navigator.hardwareConcurrency;
-  $("stat-cpu").title = "Simulation thread load: the share of time it is busy computing (100% = one CPU core)." +
-    (cores ? ` This device has ${cores} logical cores; the page uses one for simulating.` : "");
+  $("stat-cpu").title = "Simulation load: time spent computing, summed over the simulation threads (100% = one CPU core)." +
+    (cores ? ` This device has ${cores} logical cores; ${m.threads || 1} simulation thread${(m.threads || 1) > 1 ? "s are" : " is"} running.` : "");
   if (m.heap) {
     $("stat-ram").querySelector("b").textContent = `${mb(m.heap)} MB`;
     const parts = [`Python engine (WebAssembly) memory: ${mb(m.heap)} MB. It grows with use and is not returned until the page is closed.`];
@@ -248,6 +248,20 @@ function showResult(r, kind) {
   $("seed").placeholder = `random (using ${r.seed})`;
 }
 
+// Threads: Auto uses all but one logical core (the page itself needs one), at most 8. Total includes the main worker.
+const CORES = navigator.hardwareConcurrency || 2;
+const AUTO_THREADS = Math.max(1, Math.min(8, CORES - 1));
+(function fillThreads() {
+  const sel = $("threads");
+  const opts = [["auto", `Auto (${AUTO_THREADS})`], ["1", "1 (single thread)"]];
+  for (let n = 2; n <= Math.min(16, CORES); n *= 2) opts.push([String(n), String(n)]);
+  sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+  const saved = localStorage.getItem("threads");
+  if (saved && [...sel.options].some((o) => o.value === saved)) sel.value = saved;
+  sel.onchange = () => localStorage.setItem("threads", sel.value);
+})();
+function threadCount() { const v = $("threads").value; return v === "auto" ? AUTO_THREADS : Number(v); }
+
 async function runJob(kind) {
   if (busy || needSpecies()) return;
   if (kind === "ensemble" && Number($("nruns").value) > 2000 &&
@@ -255,7 +269,7 @@ async function runJob(kind) {
   setRunning(true);
   $("info").textContent = "Running…";
   const args = [kind, $("model").value, $("tend").value, $("dt").value, $("nruns").value, $("seed").value,
-                $("bare").value, selectedSpecies(), $("overlay").checked, plotSize()];
+                $("bare").value, selectedSpecies(), $("overlay").checked, plotSize(), threadCount()];
   const r = await call("run_job", args, {
     onProgress: (m) => {
       $("progress").value = 100 * m.frac;
@@ -278,6 +292,7 @@ async function runJob(kind) {
   showResult(r, kind);
   let msg = `Seed ${r.seed}. ${r.info}.`;
   if (r.cached_runs > 0) msg += ` Reused ${r.cached_runs} stored run${r.cached_runs > 1 ? "s" : ""}.`;
+  if (r.threads > 1) msg += ` Simulated on ${r.threads} threads.`;
   if (r.stopped) msg += " Stopped early: press Run again to continue from here.";
   $("info").textContent = msg;
 }

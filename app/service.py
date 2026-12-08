@@ -112,7 +112,26 @@ def start_job(kind, text, t_end, spacing, n_runs, seed, bare_rate="mass_action")
         return _fail(str(e))
     cached = len(SESSION.complete_runs(n_runs, t_end))
     return json.dumps({"ok": True, "seed": SESSION.seed, "reused": reused, "cached_runs": cached,
-                       "n": n_runs, "done": SESSION.done()})
+                       "n": n_runs, "t_end": t_end, "done": SESSION.done()})
+
+
+def take_tasks(k):
+    """Hand up to k unfinished runs to helper threads (JSON list of {i, state})."""
+    return json.dumps(SESSION.take_tasks(int(k)))
+
+
+def apply_helper(meta_json, blob):
+    """Store the runs a helper threw back: its metadata (JSON) and the event bytes."""
+    data = blob.to_py() if hasattr(blob, "to_py") else blob
+    try:
+        SESSION.apply_results(json.loads(meta_json), data)
+    except SimulationError as e:
+        return _fail(str(e))
+    return json.dumps({"ok": True})
+
+
+def job_done():
+    return json.dumps(SESSION.model is not None and SESSION.done())
 
 
 def advance_job(seconds=0.1):

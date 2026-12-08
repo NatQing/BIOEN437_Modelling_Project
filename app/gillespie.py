@@ -116,6 +116,42 @@ class RunState:
                     f"More than {self.max_events:,} reaction events in one run; "
                     "reduce the end time or the rates.")
 
+    # ---- moving a run between workers (multithreading) ----
+    def export_state(self):
+        """Everything needed to continue this run elsewhere (not its stored events), JSON-friendly."""
+        return {"counts": list(self.counts), "t": self.t, "t_done": self.t_done if self.t_done != inf else None,
+                "pending": self.pending, "absorbed": self.absorbed, "n_events": self.n_events,
+                "rng": self.rng.bit_generator.state}
+
+    @classmethod
+    def from_state(cls, state, max_events=MAX_EVENTS_PER_RUN):
+        bg = np.random.PCG64()
+        bg.state = state["rng"]
+        run = cls(state["counts"], np.random.Generator(bg), max_events)
+        run.t, run.pending, run.absorbed, run.n_events = state["t"], state["pending"], state["absorbed"], state["n_events"]
+        run.t_done = inf if state["t_done"] is None else state["t_done"]
+        return run
+
+    def take_new_events(self):
+        """(times, reaction_index) of the events recorded since this object was created or last asked."""
+        t, r = self.events()
+        self._tchunks, self._rchunks, self._frozen = [], [], None
+        return t, r
+
+    def apply_delta(self, state, times, rxn):
+        """Adopt the state a worker reached and the events it produced while advancing this run."""
+        self.counts = list(state["counts"])
+        self.t, self.pending, self.absorbed, self.n_events = state["t"], state["pending"], state["absorbed"], state["n_events"]
+        self.t_done = inf if state["t_done"] is None else state["t_done"]
+        bg = np.random.PCG64()
+        bg.state = state["rng"]
+        self.rng = np.random.Generator(bg)
+        if len(times):
+            self._flush()
+            self._tchunks.append(np.asarray(times, dtype=np.float64))
+            self._rchunks.append(np.asarray(rxn, dtype=np.uint16))
+            self._frozen = None
+
     def _flush(self):
         if self._tbuf:
             self._tchunks.append(np.array(self._tbuf, dtype=np.float64))

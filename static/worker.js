@@ -33,27 +33,108 @@ const ready = (async () => {
 let ctl = { paused: false, stop: false, wake: null };
 function wake() { if (ctl.wake) { const w = ctl.wake; ctl.wake = null; w(); } }
 
+// ---------- helper threads ----------
+// Extra Python engines (static/helper.js, Web Workers started by this worker). The runs of an ensemble are
+// independent, so helpers take batches of runs, advance them and send back the new state and events. This
+// worker stores everything and also computes, so the results are the same for any number of threads.
+const BATCH_SECONDS = 0.25;
+let pool = [];                 // {w, ready, idle, model, k, heap}
+let helperBusyMs = 0;
+let jobHelpers = null;         // per-job state, see runJob
+let poolTimer = null;
+
+function setPool(n) {
+  while (pool.length > n) pool.pop().w.terminate();
+  while (pool.length < n) {
+    const h = { w: new Worker(new URL(`helper.js${V}`, self.location)), ready: false, idle: false, model: null, k: 2, heap: 0 };
+    h.w.onmessage = (e) => onHelper(h, e.data);
+    h.w.onerror = () => { pool = pool.filter((x) => x !== h); };
+    pool.push(h);
+  }
+}
+function scheduleRelease() {   // free the helpers' memory after two idle minutes
+  clearTimeout(poolTimer);
+  poolTimer = setTimeout(() => { if (!jobHelpers) setPool(0); }, 120000);
+}
+
+function onHelper(h, m) {
+  if (m.type === "ready") { h.ready = true; h.idle = true; if (jobHelpers) dispatch(h); return; }
+  const job = jobHelpers;
+  h.idle = true;
+  helperBusyMs += m.busy || 0;
+  if (m.heap) h.heap = m.heap;
+  if (!job) return;
+  job.inflight--;
+  if (m.error) job.error = job.error || m.error;
+  else {
+    const out = JSON.parse(timed(() => service.apply_helper(m.meta, m.blob)));
+    if (!out.ok) job.error = job.error || out.error;
+    const meta = JSON.parse(m.meta);
+    const finished = meta.filter((r) => r.state && (r.state.t_done === null || r.state.t_done >= job.tEnd)).length;
+    const secs = (performance.now() - h.sent) / 1000;
+    h.k = Math.max(1, Math.min(400, Math.ceil(BATCH_SECONDS * 0.8 / Math.max(1e-4, secs / Math.max(1, finished)))));
+    if (finished === 0) h.k = 1;
+  }
+  if (job.wake) { const w = job.wake; job.wake = null; w(); }
+  dispatch(h);
+}
+
+function dispatch(h) {
+  const job = jobHelpers;
+  if (!job || !job.on || ctl.paused || ctl.stop || job.error || !h.ready || !h.idle) return;
+  if (h.model !== job.modelKey) { h.w.postMessage({ cmd: "model", text: job.text, bare: job.bare }); h.model = job.modelKey; }
+  const tasks = timed(() => service.take_tasks(h.k));
+  if (tasks === "[]") return;
+  h.idle = false; h.sent = performance.now(); job.inflight++;
+  h.w.postMessage({ cmd: "batch", tasks, t_end: job.tEnd, seconds: BATCH_SECONDS });
+}
+
+async function drain(job) {
+  while (job.inflight > 0) await new Promise((r) => { job.wake = r; });
+}
+
 async function runJob(id, args) {
-  const [kind, text, T, dt, N, seed, bare, species, overlay, size] = args;
+  const [kind, text, T, dt, N, seed, bare, species, overlay, size, threads] = args;
   ctl = { paused: false, stop: false, wake: null };
   const start = JSON.parse(timed(() => service.start_job(kind, text, T, dt, N, seed, bare)));
   if (!start.ok) return postMessage({ type: "result", id, result: JSON.stringify(start) });
-  let finished = start.done;
-  while (!finished && !ctl.stop) {
-    if (ctl.paused) {
-      postMessage({ type: "preview", id, result: timed(() => service.render(kind, T, dt, N, species, overlay, size)) });
-      await new Promise((r) => { ctl.wake = r; });
-      continue;
+  const job = { on: false, inflight: 0, wake: null, error: null, tEnd: start.t_end, text, bare, modelKey: `${seed}|${bare}|${text}` };
+  const useHelpers = kind === "ensemble" && Number(threads) > 1 && start.n > 1;
+  jobHelpers = job;
+  const t0 = performance.now();
+  let finished = start.done, failure = null;
+  try {
+    while (!finished && !ctl.stop && !job.error) {
+      if (ctl.paused) {
+        await drain(job);
+        postMessage({ type: "preview", id, result: timed(() => service.render(kind, T, dt, N, species, overlay, size)) });
+        await new Promise((r) => { ctl.wake = r; });
+        pool.forEach(dispatch);
+        continue;
+      }
+      if (useHelpers && !job.on && performance.now() - t0 > 400) {   // long job: bring the helpers in
+        setPool(Number(threads) - 1);
+        job.on = true;
+        pool.forEach(dispatch);
+      }
+      const p = JSON.parse(timed(() => service.advance_job(job.on ? 0.03 : 0.1)));
+      if (!p.ok) { failure = p.error; break; }
+      postMessage({ type: "progress", id, ...p });
+      finished = p.done;
+      await new Promise((r) => setTimeout(r, p.done ? 0 : 1));
     }
-    const p = JSON.parse(timed(() => service.advance_job(0.1)));
-    if (!p.ok) return postMessage({ type: "result", id, result: JSON.stringify(p) });
-    postMessage({ type: "progress", id, ...p });
-    finished = p.done;
-    await new Promise((r) => setTimeout(r, 0));
+    await drain(job);        // helpers always finish their batch (a fraction of a second) before we look at results
+  } finally {
+    jobHelpers = null;
+    if (pool.length) scheduleRelease();
   }
+  failure = failure || job.error;
+  if (failure) return postMessage({ type: "result", id, result: JSON.stringify({ ok: false, error: failure }) });
+  finished = finished || JSON.parse(timed(() => service.job_done()));
   const out = JSON.parse(timed(() => service.render(kind, T, dt, N, species, overlay, size)));
   postMessage({ type: "result", id, result: JSON.stringify({
-    ...out, reused: start.reused, cached_runs: start.cached_runs, stopped: ctl.stop && !finished }) });
+    ...out, reused: start.reused, cached_runs: start.cached_runs, stopped: ctl.stop && !finished,
+    threads: job.on ? pool.length + 1 : 1 }) });
 }
 
 onmessage = async (e) => {
@@ -84,10 +165,12 @@ onmessage = async (e) => {
 // Report load and memory to the page twice a second.
 setInterval(() => {
   const now = performance.now();
-  const cpu = Math.min(1, busyMs / Math.max(1, now - lastTick));
-  busyMs = 0; lastTick = now;
+  const cpu = (busyMs + helperBusyMs) / Math.max(1, now - lastTick);   // cores in use (1 = one full core)
+  busyMs = 0; helperBusyMs = 0; lastTick = now;
   let heap = null, stored = null;
   try { heap = py ? py._module.HEAPU8.byteLength : null; } catch (e) { /* not available */ }
   try { stored = service ? JSON.parse(service.memory_stats()) : null; } catch (e) { /* not ready */ }
-  postMessage({ type: "stats", cpu, heap, stored });
+  const helpers = pool.filter((h) => h.ready);
+  if (heap !== null) heap += helpers.reduce((sum, h) => sum + h.heap, 0);
+  postMessage({ type: "stats", cpu, heap, stored, threads: 1 + helpers.length });
 }, 500);
