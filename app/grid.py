@@ -3,8 +3,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .gillespie import gillespie, make_rng
-
 
 def make_grid(t_end, spacing):
     """Grid times t_j = j*spacing for j = 0 .. floor(T/spacing)."""
@@ -37,17 +35,19 @@ class Ensemble:
 
 
 def run_ensemble(model, t_end, spacing, n_runs, seed, progress=None):
-    rng = make_rng(seed)
-    grid = make_grid(t_end, spacing)
-    arr = np.zeros((n_runs, len(model.species), len(grid)), dtype=np.int32)
+    """Simulate n_runs from scratch and grid them. (The web page uses Session directly so it can keep
+    the runs for re-plotting, pausing and extending.)"""
+    from .session import Session
+    session = Session()
+    session.prepare(model, seed)
+    session.request(n_runs, t_end)
+    last = 0
     step = max(1, n_runs // 100)
-    for i in range(n_runs):
-        traj = gillespie(model, t_end, rng)
-        arr[i] = sample_on_grid(traj.times, traj.counts, grid).T
-        if progress is not None and ((i + 1) % step == 0 or i + 1 == n_runs):
-            progress(i + 1, n_runs)
-    runs, mean, sd = {}, {}, {}
-    for s_idx, s in enumerate(model.species):
-        runs[s] = arr[:, s_idx, :]
-        mean[s], sd[s] = mean_sd(runs[s])
-    return Ensemble(list(model.species), grid, runs, mean, sd, n_runs)
+    while not session.advance(0.25):
+        done = session.progress()["runs_done"]
+        if progress is not None and done != last and done % step == 0:
+            progress(done, n_runs)
+            last = done
+    if progress is not None:
+        progress(n_runs, n_runs)
+    return session.ensemble(n_runs, t_end, spacing)

@@ -34,6 +34,23 @@ molecules. Species that appear only in rate laws (e.g. an inhibitor) must be dec
 Not supported (the page reports the line): events, rate rules `x' = ...`, units, imports/submodels,
 compartment volumes other than 1, `log(x)` (use `ln` or `log10`).
 
+## Stored runs, replotting, pause and stop
+The page keeps the simulated runs of the current experiment (as event vectors: times plus reaction index, about
+10 bytes per event), so changing options does not re-simulate:
+
+| You change | What happens |
+|---|---|
+| Overlay, plotted variables, grid spacing, a smaller N, a smaller end time | Instant re-plot from the stored runs |
+| A larger N or a larger end time | Press Run: only the missing runs / the extra time are simulated, starting from the stored state |
+| Model text, bare-rate option, or a different seed | A new experiment; stored runs are discarded |
+
+Each run has its own random stream (seed + run number), and the checkpoint keeps the waiting time already drawn
+for the next event, so an extended or truncated experiment is **identical** to a fresh one with the same seed
+(tested). A blank seed continues the current experiment; **New** clears it and picks a new random seed.
+**Pause** shows the runs finished so far and **Resume** continues; **Stop** keeps them. Run again with the same
+seed to continue from there. A stopped single run is valid up to the time it reached.
+Limit: 20 million stored events (a clear error is shown beyond that).
+
 ## Samples
 `examples/*.ant`, listed in `examples/index.json` and shown in the page's example menu: spec example, birth-death,
 enzyme kinetics, Michaelis-Menten (rate law; with a function, inhibitor and reversible step), Lotka-Volterra,

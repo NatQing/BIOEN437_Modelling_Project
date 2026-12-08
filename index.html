@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stochastic Simulation Platform</title>
-  <link rel="stylesheet" href="static/style.css?v=20261208b">
+  <link rel="stylesheet" href="static/style.css?v=20261208c">
 </head>
 <body>
   <header>
@@ -23,6 +23,7 @@
       <textarea id="model" spellcheck="false" wrap="off" aria-label="Reaction model (Antimony)"
         placeholder="Paste an Antimony model here, e.g.&#10;J1: A -> B; k1*A&#10;A = 100; B = 0; k1 = 0.1"></textarea>
       <div id="error" role="alert" hidden></div>
+      <label class="check small wrap-opt" title="Wrap long lines in the model box"><input id="wrap" type="checkbox"> Wrap long lines</label>
     </section>
 
     <!-- 2. controls -->
@@ -30,6 +31,10 @@
       <div class="runbar">
         <button id="run-once" class="primary" disabled title="One stochastic trajectory (step plot)">Run once</button>
         <button id="run-ens" class="primary" disabled title="N runs: mean ± 1 SD">Run ensemble</button>
+        <div id="runctl" hidden>
+          <button id="pause" title="Pause and look at the runs finished so far">Pause</button>
+          <button id="stop" title="End now and keep the runs finished so far">Stop</button>
+        </div>
       </div>
 
       <div class="card">
@@ -38,7 +43,10 @@
           <label>End time <input id="tend" type="number" min="0" step="any" value="10"></label>
           <label>Grid spacing <input id="dt" type="number" min="0" step="any" value="0.5"></label>
           <label>Runs N <input id="nruns" type="number" min="1" step="1" value="200"></label>
-          <label>Seed <input id="seed" type="number" min="0" step="1" placeholder="random"></label>
+          <label>Seed
+            <span class="seedrow"><input id="seed" type="number" min="0" step="1" placeholder="random">
+            <button id="new-seed" type="button" title="Discard the stored runs and use a new random seed">New</button></span>
+          </label>
         </div>
         <label class="field-wide"><span>Bare rate constant (<code>; k</code>)</span>
           <select id="bare" title="How a rate that is just a constant is read">
@@ -76,6 +84,6 @@
       <div id="output"><p class="hint">Choose an example or paste a model, then press <b>Run once</b> or <b>Run ensemble</b>.</p></div>
     </section>
   </main>
-  <script type="module" src="static/app.js?v=20261208b"></script>
+  <script type="module" src="static/app.js?v=20261208c"></script>
 </body>
 </html>

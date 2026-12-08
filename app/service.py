@@ -3,10 +3,10 @@ import base64
 import json
 
 from .export import ensemble_csv, single_run_csv, to_antimony
-from .gillespie import SimulationError, gillespie, make_rng
-from .grid import make_grid, run_ensemble
+from .errors import SimulationError
 from .parser import ParseError, parse_model
 from .plotting import fig_to_png, plot_ensemble, plot_single
+from .session import Session
 from . import validation
 
 MAX_RUNS = 10_000
@@ -49,11 +49,11 @@ def _size(size):
     return (min(max(w, 360), 2000), min(max(h, 240), 1400))
 
 
-def _resolve_seed(seed):
+def _seed_or_none(seed):
+    """Seed typed by the user: None/"" means 'continue the current experiment (or pick a random seed)'."""
     if seed is None or seed == "":
-        import secrets
-        return secrets.randbits(32)
-    seed = int(seed)
+        return None
+    seed = int(float(seed))
     if seed < 0:
         raise ValueError("seed must be a non-negative integer")
     return seed
@@ -67,49 +67,121 @@ def _plot_list(model, species):
     return chosen or [s for s in model.species if s not in model.boundary] or list(model.species)
 
 
-def run_once(text, t_end, seed, species, size=None, bare_rate="mass_action"):
+def _options(kind, t_end, spacing, n_runs):
+    """Validate the numeric options. Returns (t_end, spacing, n_runs)."""
+    t_end = float(t_end)
+    if not t_end > 0:
+        raise ValueError("End time must be greater than 0.")
+    if kind == "single":
+        return t_end, t_end, 1
+    spacing = float(spacing)
+    if not spacing > 0 or spacing > t_end:
+        raise ValueError("Grid spacing must be greater than 0 and no larger than the end time.")
+    if float(n_runs) != int(float(n_runs)) or int(float(n_runs)) < 1:
+        raise ValueError("N must be a whole number of at least 1.")
+    n_runs = int(float(n_runs))
+    if n_runs > MAX_RUNS:
+        raise ValueError(f"N = {n_runs:,} is too large; the limit is {MAX_RUNS:,} runs.")
+    return t_end, spacing, n_runs
+
+
+# The runs of the current experiment. Kept between calls so options can change without re-simulating.
+SESSION = Session()
+
+
+def clear_session():
+    SESSION.reset()
+    return json.dumps({"ok": True})
+
+
+def start_job(kind, text, t_end, spacing, n_runs, seed, bare_rate="mass_action"):
+    """Start (or continue) the simulation of `kind` ('single' or 'ensemble'). Work happens in advance_job."""
     try:
         model = parse_model(text, bare_rate)
-        t_end = float(t_end)
-        if not t_end > 0:
-            return _fail("End time must be greater than 0.")
-        seed = _resolve_seed(seed)
-        traj = gillespie(model, t_end, make_rng(seed))
+        t_end, spacing, n_runs = _options(kind, t_end, spacing, n_runs)
+        reused = SESSION.prepare(model, _seed_or_none(seed))
+        SESSION.request(n_runs, t_end)
     except ParseError as e:
         return _fail(str(e), e.line)
-    except (SimulationError, ValueError) as e:
+    except ValueError as e:
         return _fail(str(e))
-    fig = plot_single(traj, _plot_list(model, species), t_end, _size(size))
-    return json.dumps({"ok": True, "png": _png(fig), "csv": single_run_csv(traj), "seed": seed,
-                       "info": f"{len(traj.times) - 1} reaction events"})
+    cached = len(SESSION.complete_runs(n_runs, t_end))
+    return json.dumps({"ok": True, "seed": SESSION.seed, "reused": reused, "cached_runs": cached,
+                       "n": n_runs, "done": SESSION.done()})
+
+
+def advance_job(seconds=0.1):
+    """Simulate for about `seconds`. Returns progress; raises nothing the page cannot show."""
+    try:
+        done = SESSION.advance(float(seconds))
+    except SimulationError as e:
+        return _fail(str(e))
+    return json.dumps({"ok": True, "done": done, **SESSION.progress()})
+
+
+def render(kind, t_end, spacing, n_runs, species, overlay, size=None):
+    """Plot and CSV from the stored runs, with no simulation. Uses the runs available for these options;
+    `needs_run` is true when more simulation is needed to show anything (or everything) asked for."""
+    if SESSION.model is None:
+        return json.dumps({"ok": False, "needs_run": True, "error": "Nothing has been simulated yet."})
+    try:
+        t_end, spacing, n_runs = _options(kind, t_end, spacing, n_runs)
+        model = SESSION.model
+        chosen = _plot_list(model, species)
+        if kind == "single":
+            got = SESSION.single(t_end)
+            if got is None:
+                return json.dumps({"ok": False, "needs_run": True, "error": "Nothing has been simulated yet."})
+            traj, horizon = got
+            fig = plot_single(traj, chosen, horizon, _size(size))
+            partial = horizon < t_end
+            info = f"{len(traj.times) - 1} reaction events"
+            if partial:
+                info += f"; simulated to t = {horizon:.4g} of {t_end:.4g}"
+            return json.dumps({"ok": True, "png": _png(fig), "csv": single_run_csv(traj), "seed": SESSION.seed,
+                               "info": info, "partial": partial, "needs_run": partial})
+        ens = SESSION.ensemble(n_runs, t_end, spacing)
+        if ens is None:
+            return json.dumps({"ok": False, "needs_run": True,
+                               "error": "The stored runs do not reach this end time yet."})
+        if ens.n_runs * len(model.species) * len(ens.grid) > MAX_CELLS:
+            return _fail("N x grid points is too large for the browser. Reduce N or increase the grid spacing.")
+        fig = plot_ensemble(ens, chosen, bool(overlay), size=_size(size))
+        partial = ens.n_runs < n_runs
+        info = f"{ens.n_runs} runs on {len(ens.grid)} grid points"
+        if partial:
+            info = f"{ens.n_runs} of {n_runs} runs on {len(ens.grid)} grid points"
+        return json.dumps({"ok": True, "png": _png(fig), "csv": ensemble_csv(ens), "seed": SESSION.seed,
+                           "info": info, "partial": partial, "needs_run": partial})
+    except ValueError as e:
+        return _fail(str(e))
+
+
+def _run_to_end(kind, text, t_end, spacing, n_runs, seed, species, overlay, progress, size, bare_rate):
+    started = json.loads(start_job(kind, text, t_end, spacing, n_runs, seed, bare_rate))
+    if not started["ok"]:
+        return json.dumps(started)
+    while True:
+        step = json.loads(advance_job(0.25))
+        if not step["ok"]:
+            return json.dumps(step)
+        if progress is not None:
+            progress(step["runs_done"], step["n"])
+        if step["done"]:
+            break
+    return render(kind, t_end, spacing, n_runs, species, overlay, size)
+
+
+def run_once(text, t_end, seed, species, size=None, bare_rate="mass_action"):
+    """One run from start to finish (non-interactive use and tests)."""
+    return _run_to_end("single", text, t_end, t_end, 1, seed, species, False, None, size, bare_rate)
 
 
 def run_ensemble_json(text, t_end, spacing, n_runs, seed, species, overlay, progress=None, size=None,
                       bare_rate="mass_action"):
-    try:
-        model = parse_model(text, bare_rate)
-        t_end, spacing = float(t_end), float(spacing)
-        if not t_end > 0:
-            return _fail("End time must be greater than 0.")
-        if not spacing > 0 or spacing > t_end:
-            return _fail("Grid spacing must be greater than 0 and no larger than the end time.")
-        if float(n_runs) != int(float(n_runs)) or int(float(n_runs)) < 1:
-            return _fail("N must be a whole number of at least 1.")
-        n_runs = int(float(n_runs))
-        if n_runs > MAX_RUNS:
-            return _fail(f"N = {n_runs:,} is too large; the limit is {MAX_RUNS:,} runs.")
-        cells = n_runs * len(model.species) * len(make_grid(t_end, spacing))
-        if cells > MAX_CELLS:
-            return _fail("N x grid points is too large for the browser. Reduce N or increase the grid spacing.")
-        seed = _resolve_seed(seed)
-        ens = run_ensemble(model, t_end, spacing, n_runs, seed, progress)
-    except ParseError as e:
-        return _fail(str(e), e.line)
-    except (SimulationError, ValueError) as e:
-        return _fail(str(e))
-    fig = plot_ensemble(ens, _plot_list(model, species), bool(overlay), size=_size(size))
-    return json.dumps({"ok": True, "png": _png(fig), "csv": ensemble_csv(ens), "seed": seed,
-                       "info": f"{n_runs} runs on {len(ens.grid)} grid points"})
+    """An ensemble from start to finish (non-interactive use and tests)."""
+    return _run_to_end("ensemble", text, t_end, spacing, n_runs, seed, species, overlay, progress, size,
+                       bare_rate)
 
 
 def export_antimony(text, bare_rate="mass_action"):

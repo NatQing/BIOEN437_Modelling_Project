@@ -1,11 +1,20 @@
 """Gillespie direct method, written from scratch.
-Only the uniform random generator (NumPy) and log come from libraries."""
+Only the uniform random generator (NumPy) and log come from libraries.
+
+The simulation is resumable. A `RunState` is a checkpoint: current counts, time of the last event,
+the waiting time already drawn for the next event, and the random generator. Calling `advance` again
+with a later end time continues exactly where it stopped, so the result is identical to one long run.
+Events are stored as two vectors (event times, reaction index); counts are rebuilt from them.
+"""
 from dataclasses import dataclass
-from math import log
+from math import inf, log
 
 import numpy as np
 
 from .errors import SimulationError  # noqa: F401  (re-exported)
+
+MAX_EVENTS_PER_RUN = 1_000_000
+_FLUSH = 4096   # events kept in plain Python lists before moving them into NumPy arrays
 
 
 @dataclass
@@ -19,6 +28,12 @@ def make_rng(seed):
     return np.random.default_rng(seed)
 
 
+def make_run_rng(seed, run_index):
+    """An independent random stream for run number `run_index` of an experiment with this seed.
+    A run's numbers depend only on (seed, run_index), never on the other runs or the end time."""
+    return np.random.Generator(np.random.PCG64(np.random.SeedSequence(seed, spawn_key=(run_index,))))
+
+
 def _uniform(rng):
     """Uniform on the open interval (0, 1): redraw if the generator returns exactly 0."""
     r = rng.random()
@@ -27,44 +42,118 @@ def _uniform(rng):
     return r
 
 
-def gillespie(model, t_end, rng, max_events=1_000_000):
-    compiled = model.compile()
-    counts = model.initial_counts()
-    t = 0.0
-    times = [0.0]
-    states = [list(counts)]
+class RunState:
+    """One simulation run that can be paused and continued."""
 
-    while True:
-        # step 2: propensities and their sum
-        a = [f(counts) for f, _ in compiled]
-        a0 = sum(a)
-        # step 3: nothing can happen any more
-        if a0 <= 0:
-            break
-        # step 4: waiting time
-        r1 = _uniform(rng)
-        dt = -log(r1) / a0
-        if t + dt > t_end:
-            break
-        # step 5: choose the reaction
-        target = _uniform(rng) * a0
-        cumulative = 0.0
-        chosen = None
-        for j, aj in enumerate(a):
-            cumulative += aj
-            if cumulative >= target:
-                chosen = j
-                break
-        if chosen is None:  # rounding: fall back to the last reaction that can fire
-            chosen = max(j for j, aj in enumerate(a) if aj > 0)
-        # step 6: apply, advance time, record
-        for i, delta in compiled[chosen][1]:
-            counts[i] += delta
-        t += dt
-        times.append(t)
-        states.append(list(counts))
-        if len(times) > max_events:
-            raise SimulationError(
-                f"More than {max_events:,} reaction events in one run; reduce the end time or the rates.")
+    def __init__(self, initial_counts, rng, max_events=MAX_EVENTS_PER_RUN):
+        self.counts = list(initial_counts)
+        self.rng = rng
+        self.max_events = max_events
+        self.t = 0.0             # time of the last event
+        self.t_done = 0.0        # the run is fully determined up to this time (inf once nothing can happen)
+        self.pending = None      # waiting time already drawn for the next event
+        self.absorbed = False    # total propensity is 0: the state never changes again
+        self.n_events = 0
+        self._tbuf, self._rbuf = [], []
+        self._tchunks, self._rchunks = [], []
+        self._frozen = None
 
-    return Trajectory(list(model.species), np.array(times), np.array(states, dtype=np.int64))
+    def advance(self, compiled, t_end, max_steps=None):
+        """Simulate until the next event would fall after `t_end` (returns True: the run is complete up
+        to t_end) or until `max_steps` events have fired (returns False: call again to continue)."""
+        rng, counts = self.rng, self.counts
+        limit = inf if max_steps is None else max_steps
+        steps = 0
+        while True:
+            if self.absorbed:
+                self.t_done = inf
+                return True
+            # step 2: propensities and their sum
+            a = [f(counts) for f, _ in compiled]
+            a0 = sum(a)
+            # step 3: nothing can happen any more
+            if a0 <= 0:
+                self.absorbed = True
+                self.t_done = inf
+                return True
+            # step 4: waiting time (kept in `pending` so a later, longer run uses the same draw)
+            if self.pending is None:
+                self.pending = -log(_uniform(rng)) / a0
+            if self.t + self.pending > t_end:
+                self.t_done = max(self.t_done, t_end)
+                return True
+            if steps >= limit:
+                self.t_done = max(self.t_done, self.t)
+                return False
+            # step 5: choose the reaction
+            target = _uniform(rng) * a0
+            cumulative = 0.0
+            chosen = None
+            for j, aj in enumerate(a):
+                cumulative += aj
+                if cumulative >= target:
+                    chosen = j
+                    break
+            if chosen is None:  # rounding: fall back to the last reaction that can fire
+                chosen = max(j for j, aj in enumerate(a) if aj > 0)
+            # step 6: apply, advance time, record
+            for i, delta in compiled[chosen][1]:
+                counts[i] += delta
+            self.t += self.pending
+            self.pending = None
+            self._tbuf.append(self.t)
+            self._rbuf.append(chosen)
+            self._frozen = None
+            self.n_events += 1
+            steps += 1
+            if len(self._tbuf) >= _FLUSH:
+                self._flush()
+            if self.n_events > self.max_events:
+                raise SimulationError(
+                    f"More than {self.max_events:,} reaction events in one run; "
+                    "reduce the end time or the rates.")
+
+    def _flush(self):
+        if self._tbuf:
+            self._tchunks.append(np.array(self._tbuf, dtype=np.float64))
+            self._rchunks.append(np.array(self._rbuf, dtype=np.uint16))
+            self._tbuf, self._rbuf = [], []
+
+    def events(self):
+        """(times, reaction_index) vectors of every event so far (excluding t = 0)."""
+        if self._frozen is None:
+            self._flush()
+            if self._tchunks:
+                t, r = np.concatenate(self._tchunks), np.concatenate(self._rchunks)
+            else:
+                t, r = np.empty(0), np.empty(0, dtype=np.uint16)
+            self._tchunks, self._rchunks = [t], [r]
+            self._frozen = (t, r)
+        return self._frozen
+
+
+def counts_at(model, times, rxn, query_times):
+    """Molecule counts at `query_times` (step function): initial counts plus the stoichiometry of the
+    events that fired at or before each query time. Returns shape (len(query_times), n_species)."""
+    nt = model.stoichiometry_matrix().T.astype(np.int64)            # (reactions, species)
+    initial = np.array(model.initial_counts(), dtype=np.int64)
+    cum = np.zeros((len(times) + 1, len(initial)), dtype=np.int64)
+    if len(times):
+        np.cumsum(nt[rxn], axis=0, out=cum[1:])
+    k = np.searchsorted(times, query_times, side="right")
+    return initial + cum[k]
+
+
+def trajectory(model, times, rxn):
+    """Full Trajectory (starting with the t = 0 row) from event vectors."""
+    all_times = np.concatenate([[0.0], times])
+    counts = counts_at(model, times, rxn, all_times)
+    return Trajectory(list(model.species), all_times, counts)
+
+
+def gillespie(model, t_end, rng, max_events=MAX_EVENTS_PER_RUN):
+    """One complete run from t = 0 to t_end."""
+    state = RunState(model.initial_counts(), rng, max_events)
+    state.advance(model.compile(), t_end)
+    times, rxn = state.events()
+    return trajectory(model, times, rxn)

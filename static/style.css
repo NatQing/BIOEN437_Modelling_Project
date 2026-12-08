@@ -30,20 +30,23 @@ select { min-width:0; max-width:100%; }
 .btn { cursor:pointer; white-space:nowrap; }
 .small, .small select { font-size:.85rem; padding:4px 8px; }
 #example { flex:0 1 230px; font-size:.85rem; padding:4px 6px; }
-textarea { white-space:pre; overflow:auto; flex:1; min-height:160px; width:100%; resize:none; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:.85rem; line-height:1.4; tab-size:2; }
+textarea { overflow:auto; flex:1; min-height:160px; width:100%; resize:none; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:.85rem; line-height:1.4; tab-size:2; }
 #error { padding:8px; border-radius:6px; border:1px solid var(--bad); color:var(--bad); font-family: ui-monospace, monospace; font-size:.85rem; white-space:pre-wrap; max-height:30%; overflow:auto; }
 
 .runbar { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
+#runctl { grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+#runctl[hidden] { display:none; }
+.seedrow { display:flex; gap:4px; } .seedrow input { flex:1; min-width:0; } .seedrow button { padding:4px 8px; font-size:.8rem; }
 button { cursor:pointer; }
 button:not(:disabled):hover, .btn:hover { border-color:var(--accent); }
 button:disabled { opacity:.5; cursor:not-allowed; }
 button.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); font-weight:600; padding:10px; }
 button.link { background:none; border:none; color:var(--accent); padding:2px 6px; font-size:.85rem; }
-.actions { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:6px; }
+.actions { margin-top:auto; display:grid; grid-template-columns: 1fr 1fr 1fr; gap:6px; }
 .actions button { font-size:.8rem; padding:6px 4px; }
 
 .card { border:1px solid var(--line); border-radius:6px; padding:10px; display:flex; flex-direction:column; gap:8px; flex:none; }
-.card.grow { flex:1 1 140px; min-height:140px; }
+.card.grow { flex:none; }
 .card-head { display:flex; align-items:center; gap:2px; }
 .spacer { flex:1; }
 .fields { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
@@ -52,12 +55,13 @@ button.link { background:none; border:none; color:var(--accent); padding:2px 6px
 .field-wide select { color:var(--ink); font-size:.85rem; }
 .check { font-size:.9rem; display:flex; align-items:center; gap:6px; }
 .hint { color:var(--muted); font-size:.9rem; }
+.wrap-opt { align-self:flex-end; color:var(--muted); }
 
 /* reaction tree: a checkbox per reaction, expandable list of its variables */
-.tree { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:2px; }
+.tree { max-height:150px; overflow:auto; display:flex; flex-direction:column; gap:1px; }
 .tree details { border-radius:6px; }
 .tree details[open] { background:var(--soft); }
-.tree summary { display:flex; align-items:center; gap:6px; padding:4px 6px; cursor:pointer; list-style:none; border-radius:6px; }
+.tree summary { display:flex; align-items:center; gap:6px; padding:2px 6px; cursor:pointer; list-style:none; border-radius:6px; }
 .tree summary::-webkit-details-marker { display:none; }
 .tree summary::before { content:"▸"; color:var(--muted); width:1em; transition:transform .12s; }
 .tree details[open] > summary::before { transform:rotate(90deg); }
@@ -81,8 +85,6 @@ progress { width:100%; height:12px; flex:none; }
 @media (max-width: 1199px) {
   main { grid-template-columns: minmax(300px, 1fr) minmax(0, 1.5fr); grid-template-rows: minmax(240px, 1fr) auto;
          grid-template-areas: "editor results" "controls results"; }
-  .tree { max-height: 200px; flex:none; }
-  .card.grow { flex:none; min-height:0; }
 }
 /* one column on narrow screens: page scrolls */
 @media (max-width: 759px) {

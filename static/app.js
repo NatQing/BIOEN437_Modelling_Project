@@ -1,10 +1,13 @@
 const $ = (id) => document.getElementById(id);
-const VERSION = "20261208b";   // bump when files change so browsers do not mix old and new files
+const VERSION = "20261208c";   // bump when files change so browsers do not mix old and new files
 const worker = new Worker(`static/worker.js?v=${VERSION}`);
 let nextId = 1;
-const pending = new Map();
+const pending = new Map();       // call id -> { resolve, onProgress, onPreview }
 let lastCsv = null, lastCsvName = "results.csv";
 let busy = false, pythonReady = false;
+let hasResult = false;           // Python holds stored runs we can re-plot without simulating
+let stale = false;               // the model text changed since those runs were made
+let lastKind = "ensemble";
 
 // ---------- talking to the Python worker ----------
 worker.onmessage = (e) => {
@@ -14,27 +17,29 @@ worker.onmessage = (e) => {
     $("status").textContent = "Ready";
     setButtons(true);
   } else if (m.type === "progress") {
-    $("progress").hidden = false;
-    $("progress").value = (100 * m.done) / m.total;
-    $("info").textContent = `Run ${m.done} of ${m.total}`;
+    const h = pending.get(m.id);
+    if (h && h.onProgress) h.onProgress(m);
+  } else if (m.type === "preview") {
+    const h = pending.get(m.id);
+    if (h && h.onPreview) h.onPreview(JSON.parse(m.result));
   } else if (m.type === "result") {
-    const resolve = pending.get(m.id);
+    const h = pending.get(m.id);
     pending.delete(m.id);
-    resolve(JSON.parse(m.result));
+    h.resolve(JSON.parse(m.result));
   }
 };
 worker.onerror = (e) => { $("status").textContent = "Python failed to load"; showError(e.message || "Worker error"); };
 
-function call(fn, args) {
+function call(fn, args, handlers = {}) {
   return new Promise((resolve) => {
     const id = nextId++;
-    pending.set(id, resolve);
+    pending.set(id, { resolve, ...handlers });
     worker.postMessage({ id, fn, args });
   });
 }
 
 function setButtons(on) {
-  for (const id of ["run-once", "run-ens", "export", "validate"]) $(id).disabled = !on;
+  for (const id of ["run-once", "run-ens", "export", "validate", "new-seed"]) $(id).disabled = !on;
   $("dl-csv").disabled = !on || lastCsv === null;
 }
 
@@ -67,7 +72,7 @@ function renderTree() {
     const label = document.createElement("label");
     const box = document.createElement("input");
     box.type = "checkbox"; box.dataset.sp = sp;
-    box.onchange = () => { selected.set(sp, box.checked); syncChecks(); };
+    box.onchange = () => { selected.set(sp, box.checked); syncChecks(); scheduleReplot(); };
     label.append(box, document.createTextNode(sp));
     if (boundary.has(sp)) { const t = document.createElement("span"); t.className = "tag"; t.textContent = "const"; label.append(t); }
     return label;
@@ -82,7 +87,7 @@ function renderTree() {
     const box = document.createElement("input");
     box.type = "checkbox"; box.className = "rx-cb";
     box.title = "Show or hide all variables of this reaction";
-    box.onchange = () => { for (const sp of r.species) selected.set(sp, box.checked); syncChecks(); };
+    box.onchange = () => { for (const sp of r.species) selected.set(sp, box.checked); syncChecks(); scheduleReplot(); };
     const name = document.createElement("span"); name.className = "rx-name"; name.textContent = r.name;
     const text = document.createElement("span"); text.className = "rx-text"; text.textContent = r.text; text.title = r.text;
     sum.append(box, name, text);
@@ -121,7 +126,7 @@ function syncChecks() {
   }
 }
 
-function setAll(on) { for (const s of allSpecies) selected.set(s, on); syncChecks(); }
+function setAll(on) { for (const s of allSpecies) selected.set(s, on); syncChecks(); scheduleReplot(); }
 $("sel-all").onclick = () => setAll(true);
 $("sel-none").onclick = () => setAll(false);
 
@@ -130,7 +135,10 @@ const selectedSpecies = () => allSpecies.filter((s) => selected.get(s));
 // ---------- model editing ----------
 let checkTimer = null, checkToken = 0;
 const bareRate = () => $("bare").value;
-function checkModelSoon() { clearTimeout(checkTimer); checkTimer = setTimeout(checkModel, 400); }
+function markStale() {
+  if (hasResult && !stale) { stale = true; $("info").textContent = "Model changed: press Run to simulate it (the plot shows the previous model)."; }
+}
+function checkModelSoon() { markStale(); clearTimeout(checkTimer); checkTimer = setTimeout(checkModel, 400); }
 
 async function checkModel() {
   const token = ++checkToken;
@@ -165,7 +173,7 @@ async function loadExample(ex) {
 
 $("example").onchange = () => loadExample(examples.find((e) => e.file === $("example").value));
 $("model").oninput = checkModelSoon;
-$("bare").onchange = checkModel;
+$("bare").onchange = () => { markStale(); checkModel(); };
 $("upload").onchange = async (e) => {
   const f = e.target.files[0];
   if (!f) return;
@@ -190,45 +198,124 @@ function showImage(r) {
   $("output").append(img);
 }
 
-async function withBusy(fn) {
-  if (busy) return;
-  busy = true; setButtons(false);
-  $("progress").hidden = true; $("progress").value = 0;
-  try { await fn(); } finally { busy = false; setButtons(pythonReady); $("progress").hidden = true; }
-}
-
-function finish(r, csvName) {
-  if (!r.ok) { showError(r.error); $("info").textContent = ""; return; }
-  showError("");
-  lastCsv = r.csv; lastCsvName = csvName;
-  showImage(r);
-  $("seed").placeholder = `random (used ${r.seed})`;
-  $("info").textContent = `Seed used: ${r.seed}. ${r.info}.`;
-}
-
 function needSpecies() {
   if (selectedSpecies().length) return false;
   showError("Select at least one variable to plot (see “Plot variables”).");
   return true;
 }
 
-$("run-once").onclick = () => withBusy(async () => {
-  if (needSpecies()) return;
-  $("info").textContent = "Running…";
-  finish(await call("run_once", [$("model").value, $("tend").value, $("seed").value, selectedSpecies(),
-    plotSize(), bareRate()]), "single_run.csv");
-});
+const viewArgs = (kind) => [kind, $("tend").value, $("dt").value, $("nruns").value, selectedSpecies(),
+                            $("overlay").checked, plotSize()];
 
-$("run-ens").onclick = () => withBusy(async () => {
-  if (needSpecies()) return;
-  const n = Number($("nruns").value);
-  if (n > 2000 && !confirm(`${n.toLocaleString()} runs may take a while in the browser. Continue?`)) return;
+function setRunning(on) {
+  busy = on;
+  setButtons(!on && pythonReady);
+  $("runctl").hidden = !on;
+  $("pause").textContent = "Pause";
+  $("progress").hidden = !on;
+  if (on) $("progress").value = 0;
+}
+
+function showResult(r, kind) {
+  showError("");
+  lastCsv = r.csv; lastCsvName = kind === "single" ? "single_run.csv" : "ensemble.csv";
+  showImage(r);
+  $("dl-csv").disabled = false;
+  $("seed").placeholder = `random (using ${r.seed})`;
+}
+
+async function runJob(kind) {
+  if (busy || needSpecies()) return;
+  if (kind === "ensemble" && Number($("nruns").value) > 2000 &&
+      !confirm(`${Number($("nruns").value).toLocaleString()} runs may take a while in the browser. Continue?`)) return;
+  setRunning(true);
   $("info").textContent = "Running…";
-  finish(await call("run_ensemble", [$("model").value, $("tend").value, $("dt").value, $("nruns").value,
-    $("seed").value, selectedSpecies(), $("overlay").checked, plotSize(), bareRate()]), "ensemble.csv");
-});
+  const args = [kind, $("model").value, $("tend").value, $("dt").value, $("nruns").value, $("seed").value,
+                $("bare").value, selectedSpecies(), $("overlay").checked, plotSize()];
+  const r = await call("run_job", args, {
+    onProgress: (m) => {
+      $("progress").value = 100 * m.frac;
+      $("info").textContent = kind === "single" ? `Simulating… ${Math.round(100 * m.frac)}%`
+                                                : `Run ${Math.min(m.runs_done + 1, m.n)} of ${m.n}`;
+    },
+    onPreview: (p) => {
+      if (!p.ok) return;
+      showImage(p);
+      $("info").textContent = `Paused. ${p.info}. Resume to keep going or Stop to keep this.`;
+    },
+  });
+  setRunning(false);
+  if (!r.ok) {
+    showError(r.error);
+    $("info").textContent = r.needs_run ? "Stopped before any run finished." : "";
+    return;
+  }
+  hasResult = true; stale = false; lastKind = kind;
+  showResult(r, kind);
+  let msg = `Seed ${r.seed}. ${r.info}.`;
+  if (r.cached_runs > 0) msg += ` Reused ${r.cached_runs} stored run${r.cached_runs > 1 ? "s" : ""}.`;
+  if (r.stopped) msg += " Stopped early: press Run again to continue from here.";
+  $("info").textContent = msg;
+}
+
+$("run-once").onclick = () => runJob("single");
+$("run-ens").onclick = () => runJob("ensemble");
+$("pause").onclick = () => {
+  const pausing = $("pause").textContent === "Pause";
+  worker.postMessage({ control: pausing ? "pause" : "resume" });
+  $("pause").textContent = pausing ? "Resume" : "Pause";
+  if (!pausing) $("info").textContent = "Running…";
+};
+$("stop").onclick = () => worker.postMessage({ control: "stop" });
+
+$("new-seed").onclick = async () => {
+  $("seed").value = "";
+  $("seed").placeholder = "random";
+  await call("clear_session", []);
+  hasResult = false; stale = false;
+  $("info").textContent = "Stored runs cleared: the next run uses a new random seed.";
+};
+
+// Re-plot from the stored runs when options change (no simulation). Needing more simulation is only
+// reported; pressing Run then computes just the missing part.
+let replotTimer = null;
+function scheduleReplot() { clearTimeout(replotTimer); replotTimer = setTimeout(replot, 250); }
+
+async function replot() {
+  if (!hasResult || busy || stale || !pythonReady) return;
+  const kind = lastKind;
+  const r = await call("render", viewArgs(kind));
+  if (busy) return;
+  if (!r.ok) {
+    $("info").textContent = r.needs_run
+      ? `The stored runs stop before this end time. Press ${kind === "single" ? "Run once" : "Run ensemble"} to extend them.`
+      : r.error;
+    return;
+  }
+  showResult(r, kind);
+  let msg = `Seed ${r.seed}. ${r.info}.`;
+  if (r.needs_run) msg += ` Press ${kind === "single" ? "Run once" : "Run ensemble"} to compute the rest (stored runs are reused).`;
+  $("info").textContent = msg;
+}
+for (const id of ["tend", "dt", "nruns"]) $(id).oninput = scheduleReplot;
+$("overlay").onchange = scheduleReplot;
+
+// ---------- wrapping long lines in the model box ----------
+function setWrap(on) {
+  $("model").wrap = on ? "soft" : "off";
+  $("wrap").checked = on;
+  try { localStorage.setItem("wrapModel", on ? "1" : "0"); } catch (e) { /* storage may be unavailable */ }
+}
+$("wrap").onchange = () => setWrap($("wrap").checked);
+try { setWrap(localStorage.getItem("wrapModel") === "1"); } catch (e) { setWrap(false); }
 
 $("dl-csv").onclick = () => lastCsv && download(lastCsvName, lastCsv);
+
+async function withBusy(fn) {
+  if (busy) return;
+  setRunning(true); $("runctl").hidden = true; $("progress").hidden = true;
+  try { await fn(); } finally { setRunning(false); }
+}
 
 $("export").onclick = () => withBusy(async () => {
   const r = await call("export_antimony", [$("model").value, bareRate()]);
@@ -240,7 +327,7 @@ $("export").onclick = () => withBusy(async () => {
 $("validate").onclick = () => withBusy(async () => {
   $("info").textContent = "Running validation tests… (about 10 seconds)";
   const results = await call("validation", []);
-  $("info").textContent = "";
+  $("info").textContent = "Validation finished. Your stored runs are kept: change any option or press Run to see a plot again.";
   $("output").innerHTML = "";
   for (const t of results) {
     const div = document.createElement("div");
