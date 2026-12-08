@@ -3,9 +3,40 @@
 A static website that simulates mass-action reaction models with the Gillespie direct method.
 Python runs in the browser (Pyodide, in a Web Worker); nothing is installed and no server is used.
 
-**Features:** model text box with line-numbered errors, example models, file upload, single run (step plot),
-ensemble (mean ± 1 SD, optional overlaid runs), seed control, CSV download, Antimony export, and the
-V1–V3 validation tests runnable in the page.
+## Features
+
+**Simulation**
+- Gillespie direct method written from scratch (only NumPy's random generator and `log` come from libraries).
+- Any number of reactant molecules per reaction; mass-action or general rate laws (Michaelis-Menten, Hill, ...).
+- **Run once** (single trajectory, step plot) or **Run ensemble** (N runs: mean ± 1 SD, optional overlaid runs).
+- Seed control (blank = random; the seed used is shown), a **New** button to start a fresh experiment.
+- Runs are limited to 1,000,000 events each and 10,000 runs; clear errors are shown beyond that.
+
+**Editing models**
+- Model text box with line-numbered parse errors, a **Wrap** toggle (remembered), example menu, file upload.
+- Antimony compatible: models copied from Tellurium run as written (see below); **Export Antimony** writes the
+  model back out with explicit rates.
+- Bare rate constant option: mass action (spec) or exactly *k* (Tellurium).
+
+**Results**
+- **Plot variables** panel: one checkbox per reaction (expand to see its species), All/None, a fixed colour per
+  species (the same colour whatever else is selected). The legend is dropped when more than 20 variables are plotted.
+- Plot size follows the window; **Download CSV** (single run: event table; ensemble: grid with mean, SD and runs).
+- Changing options re-plots from stored runs without re-simulating; N or end time can be extended or reduced
+  (see Stored runs below).
+
+**Running**
+- Python runs in Web Workers, so the page stays responsive; a progress bar shows runs finished.
+- **Pause** (look at the runs so far, Resume to continue) and **Stop** (keep what is finished).
+- **Threads** option for faster ensembles (below); results are identical for any thread count.
+- Header monitor: CPU (simulation threads, 100% = one core) and RAM (Python engine memory; tooltip adds stored-run
+  size). The browser has no real CPU/RAM API, so these measure the simulator, not the whole device.
+
+**Validation**
+- **Validation tests** button runs V1 (birth-death vs the Poisson distribution), V2 (ensemble vs Tellurium's
+  saved output) and V3 (same seed gives the same result) in the page. The `pytest` suite covers the rest.
+
+**Layout:** three panels (editor | controls | results) on wide screens, two columns below 1200 px, one below 760 px.
 
 Model language: [docs/SPECIFICATION.md](docs/SPECIFICATION.md) plus the extensions below.
 
@@ -73,9 +104,9 @@ enzyme kinetics, Michaelis-Menten (rate law; with a function, inhibitor and reve
 SIR, Brusselator, Schlögl, bursty gene expression, toggle switch (Hill).
 
 ## Layout
-- `index.html`, `static/` – page, worker, styles
+- `index.html`, `static/` – page (`app.js`), main worker (`worker.js`), helper threads (`helper.js`), styles
 - `examples/` – sample Antimony models
-- `app/` – `parser`, `model`, `ratelaw`, `gillespie`, `grid`, `export`, `plotting`, plus `validation` and `service` (browser glue)
+- `app/` – `parser`, `model`, `ratelaw`, `gillespie` (resumable runs), `session` (stored runs), `batch` (helper-thread work), `grid`, `export`, `plotting`, plus `validation` and `service` (browser glue)
 - `tests/` – pytest suite (unit tests, V1–V3)
 - `reference/` – `generate_reference.py` and the saved Tellurium output used by V2
 - `docs/` – specification
