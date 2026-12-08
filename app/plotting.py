@@ -18,21 +18,20 @@ except Exception:  # pragma: no cover
 LEGEND_MAX = 20   # no legend above this many plotted variables (it would cover the plot)
 
 
+def color_for_index(i):
+    """Fixed colour of the i-th variable of a model; it never depends on how many variables there are.
+    Variables 0-9 use the 10 standard colours, 10-19 their lighter partners, then evenly spread hues."""
+    if i < 20:
+        rgb = plt.get_cmap("tab20")(2 * i if i < 10 else 2 * (i - 10) + 1)[:3]
+    else:
+        rgb = colorsys.hsv_to_rgb(((i - 20) * 0.618033988749895 + 0.05) % 1.0, 0.65, 0.85)
+    return matplotlib.colors.to_hex(rgb)
+
+
 def species_colors(species):
-    """{name: '#rrggbb'}: one fixed colour per variable, set by its position in the model, so a variable
-    keeps its colour whichever others are shown. tab10 up to 10 variables, tab20 up to 20, then
-    evenly spread hues."""
-    n = len(species)
-    out = {}
-    for i, name in enumerate(species):
-        if n <= 10:
-            rgb = plt.get_cmap("tab10")(i)[:3]
-        elif n <= 20:
-            rgb = plt.get_cmap("tab20")(i)[:3]
-        else:
-            rgb = colorsys.hsv_to_rgb((i * 0.618033988749895) % 1.0, 0.65, 0.85)
-        out[name] = matplotlib.colors.to_hex(rgb)
-    return out
+    """{name: '#rrggbb'}. A variable's colour is set by its position in the model alone (order of first
+    appearance), so it is the same whichever variables are shown and when others are added after it."""
+    return {name: color_for_index(i) for i, name in enumerate(species)}
 
 
 def fig_to_png(fig):

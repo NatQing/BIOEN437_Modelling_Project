@@ -58,3 +58,18 @@ def test_legend_depends_on_plotted_not_total_variables():
 def test_service_sends_colours_for_the_page():
     r = json.loads(service.check_model("A -> B; k\nA=1;B=0;k=1"))
     assert r["colors"] == species_colors(["A", "B"])
+
+
+def test_a_variables_colour_does_not_depend_on_how_many_variables_there_are():
+    few = species_colors(["A", "B", "C"])
+    many = species_colors([f"S{i}" for i in range(40)])
+    assert [few[k] for k in "ABC"] == [many["S0"], many["S1"], many["S2"]]
+    short = species_colors([f"S{i}" for i in range(12)])
+    assert all(short[f"S{i}"] == many[f"S{i}"] for i in range(12))
+    assert species_colors(["A", "B", "C", "D"])["C"] == few["C"]       # adding a variable later recolours nothing
+
+
+def test_first_ten_are_the_standard_palette():
+    import matplotlib.pyplot as plt, matplotlib.colors as mc
+    names = [f"S{i}" for i in range(10)]
+    assert list(species_colors(names).values()) == [mc.to_hex(plt.get_cmap("tab10")(i)[:3]) for i in range(10)]
