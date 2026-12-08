@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const VERSION = "20261208d";   // bump when files change so browsers do not mix old and new files
+const VERSION = "20261208f";   // bump when files change so browsers do not mix old and new files
 const worker = new Worker(`static/worker.js?v=${VERSION}`);
 let nextId = 1;
 const pending = new Map();       // call id -> { resolve, onProgress, onPreview }
@@ -10,8 +10,28 @@ let stale = false;               // the model text changed since those runs were
 let lastKind = "ensemble";
 
 // ---------- talking to the Python worker ----------
+function showStats(m) {
+  const pct = Math.round(100 * m.cpu);
+  $("stat-cpu").querySelector("b").textContent = `${pct}%`;
+  const bar = $("stat-cpu").querySelector("i");
+  bar.style.width = `${pct}%`;
+  const mb = (bytes) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0);
+  const cores = navigator.hardwareConcurrency;
+  $("stat-cpu").title = "Simulation thread load: the share of time it is busy computing (100% = one CPU core)." +
+    (cores ? ` This device has ${cores} logical cores; the page uses one for simulating.` : "");
+  if (m.heap) {
+    $("stat-ram").querySelector("b").textContent = `${mb(m.heap)} MB`;
+    const parts = [`Python engine (WebAssembly) memory: ${mb(m.heap)} MB. It grows with use and is not returned until the page is closed.`];
+    if (m.stored && m.stored.stored_events) parts.push(`Stored runs: ${mb(m.stored.stored_bytes)} MB (${m.stored.stored_events.toLocaleString()} events).`);
+    if (performance.memory) parts.push(`Page JavaScript heap: ${mb(performance.memory.usedJSHeapSize)} MB.`);
+    if (navigator.deviceMemory) parts.push(`Device memory: about ${navigator.deviceMemory} GB.`);
+    $("stat-ram").title = parts.join(" ");
+  }
+}
+
 worker.onmessage = (e) => {
   const m = e.data;
+  if (m.type === "stats") return showStats(m);
   if (m.type === "ready") {
     pythonReady = true;
     $("status").textContent = "Ready";
@@ -58,7 +78,7 @@ function download(name, text, type = "text/csv") {
 
 // ---------- plot-variable tree: one checkbox per reaction, expandable list of its variables ----------
 const selected = new Map();   // species -> checked?
-const openRx = new Set();     // reaction names whose list is expanded
+const closedRx = new Set();   // reactions the user collapsed (all are expanded by default)
 let reactions = [], allSpecies = [], boundary = new Set(), colors = {};
 
 function renderTree() {
@@ -84,8 +104,8 @@ function renderTree() {
   for (const r of reactions) {
     const d = document.createElement("details");
     d.dataset.rx = r.name;
-    d.open = openRx.has(r.name);
-    d.ontoggle = () => (d.open ? openRx.add(r.name) : openRx.delete(r.name));
+    d.open = !closedRx.has(r.name);
+    d.ontoggle = () => (d.open ? closedRx.delete(r.name) : closedRx.add(r.name));
     const sum = document.createElement("summary");
     const box = document.createElement("input");
     box.type = "checkbox"; box.className = "rx-cb";
@@ -104,8 +124,8 @@ function renderTree() {
   if (others.length) {      // declared species that appear in no reaction, e.g. an inhibitor used in a rate law
     const d = document.createElement("details");
     d.dataset.rx = "(other)";
-    d.open = openRx.has("(other)");
-    d.ontoggle = () => (d.open ? openRx.add("(other)") : openRx.delete("(other)"));
+    d.open = !closedRx.has("(other)");
+    d.ontoggle = () => (d.open ? closedRx.delete("(other)") : closedRx.add("(other)"));
     const sum = document.createElement("summary");
     const name = document.createElement("span"); name.className = "rx-name"; name.textContent = "Other variables";
     sum.append(name);
@@ -171,7 +191,7 @@ async function loadExample(ex) {
   if (!resp.ok) return showError(`Could not load example ${ex.file}`);
   $("model").value = await resp.text();
   $("tend").value = ex.T; $("dt").value = ex.dt; $("nruns").value = ex.N;
-  selected.clear(); openRx.clear();
+  selected.clear(); closedRx.clear();
   checkModel();
 }
 
@@ -182,7 +202,7 @@ $("upload").onchange = async (e) => {
   const f = e.target.files[0];
   if (!f) return;
   $("model").value = await f.text();
-  selected.clear(); openRx.clear();
+  selected.clear(); closedRx.clear();
   checkModel();
   e.target.value = "";
 };

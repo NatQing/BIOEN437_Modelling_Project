@@ -49,3 +49,11 @@ def test_plot_size_is_used():
     r = json.loads(service.run_once(SPEC_EXAMPLE, 5, "1", ["A"], [880, 440]))
     img = Image.open(io.BytesIO(base64.b64decode(r["png"])))
     assert abs(img.size[0] / img.size[1] - 2.0) < 0.15
+
+
+def test_memory_stats_reports_stored_runs():
+    service.clear_session()
+    assert json.loads(service.memory_stats()) == {"stored_events": 0, "stored_bytes": 0}
+    service.run_ensemble_json(SPEC_EXAMPLE, 5, 1, 20, "3", ["A"], False)
+    m = json.loads(service.memory_stats())
+    assert m["stored_events"] > 0 and m["stored_bytes"] == 10 * m["stored_events"]

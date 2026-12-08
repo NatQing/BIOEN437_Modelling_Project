@@ -4,12 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stochastic Simulation Platform</title>
-  <link rel="stylesheet" href="static/style.css?v=20261208d">
+  <link rel="stylesheet" href="static/style.css?v=20261208f">
 </head>
 <body>
   <header>
     <h1>Stochastic Simulation Platform</h1>
     <span id="status">Loading Python…</span>
+    <div id="stats" aria-label="Resource monitor">
+      <span class="stat" id="stat-cpu" title="Simulation thread load: the share of time it is busy computing (100% = one CPU core).">
+        CPU <span class="meter"><i></i></span> <b>–</b></span>
+      <span class="stat" id="stat-ram" title="Memory held by the Python engine."><span>RAM</span> <b>–</b></span>
+    </div>
   </header>
 
   <main>
@@ -84,6 +89,6 @@
       <div id="output"><p class="hint">Choose an example or paste a model, then press <b>Run once</b> or <b>Run ensemble</b>.</p></div>
     </section>
   </main>
-  <script type="module" src="static/app.js?v=20261208d"></script>
+  <script type="module" src="static/app.js?v=20261208f"></script>
 </body>
 </html>

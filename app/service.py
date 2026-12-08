@@ -89,6 +89,11 @@ def _options(kind, t_end, spacing, n_runs):
 SESSION = Session()
 
 
+def memory_stats():
+    """Size of the stored runs (about 10 bytes per event) for the page's memory monitor."""
+    return json.dumps({"stored_events": SESSION.total_events, "stored_bytes": SESSION.total_events * 10})
+
+
 def clear_session():
     SESSION.reset()
     return json.dumps({"ok": True})
