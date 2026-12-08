@@ -1,6 +1,6 @@
 name: deploy-pages
 on:
-  push: { branches: [main, feature/antimony-mm-ui] }
+  push: { branches: [main] }
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: true }
