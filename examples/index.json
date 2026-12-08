@@ -1,13 +1,86 @@
 [
-  {"name": "Spec example (6 reactions)", "file": "spec_example.ant", "T": 10, "dt": 0.5, "N": 200},
-  {"name": "Birth-death (Poisson steady state)", "file": "birth_death.ant", "T": 20, "dt": 0.2, "N": 200},
-  {"name": "Enzyme kinetics (mass action)", "file": "enzyme_mass_action.ant", "T": 100, "dt": 1, "N": 200},
-  {"name": "Michaelis-Menten rate law", "file": "michaelis_menten.ant", "T": 80, "dt": 1, "N": 200},
-  {"name": "MM + inhibitor + reversible (function)", "file": "michaelis_menten_function.ant", "T": 150, "dt": 1.5, "N": 200},
-  {"name": "Lotka-Volterra predator-prey", "file": "lotka_volterra.ant", "T": 20, "dt": 0.1, "N": 50},
-  {"name": "SIR epidemic", "file": "sir_epidemic.ant", "T": 100, "dt": 1, "N": 200},
-  {"name": "Brusselator (3-molecule reaction)", "file": "brusselator.ant", "T": 20, "dt": 0.1, "N": 50},
-  {"name": "Schlogl bistable switch", "file": "schlogl.ant", "T": 4, "dt": 0.05, "N": 100},
-  {"name": "Gene expression (bursting)", "file": "gene_expression.ant", "T": 100, "dt": 1, "N": 200},
-  {"name": "Toggle switch (Hill kinetics)", "file": "toggle_switch.ant", "T": 30, "dt": 0.3, "N": 100}
+  {
+    "name": "Spec example (6 reactions)",
+    "file": "spec_example.ant",
+    "T": 10,
+    "dt": 0.5,
+    "N": 200
+  },
+  {
+    "name": "Birth-death (Poisson steady state)",
+    "file": "birth_death.ant",
+    "T": 20,
+    "dt": 0.2,
+    "N": 200
+  },
+  {
+    "name": "Enzyme kinetics (mass action)",
+    "file": "enzyme_mass_action.ant",
+    "T": 100,
+    "dt": 1,
+    "N": 200
+  },
+  {
+    "name": "Michaelis-Menten rate law",
+    "file": "michaelis_menten.ant",
+    "T": 80,
+    "dt": 1,
+    "N": 200
+  },
+  {
+    "name": "MM + inhibitor + reversible (function)",
+    "file": "michaelis_menten_function.ant",
+    "T": 150,
+    "dt": 1.5,
+    "N": 200
+  },
+  {
+    "name": "Michaelis-Menten pathway (3 steps)",
+    "file": "mm_pathway.ant",
+    "T": 30,
+    "dt": 0.3,
+    "N": 100
+  },
+  {
+    "name": "Lotka-Volterra predator-prey",
+    "file": "lotka_volterra.ant",
+    "T": 20,
+    "dt": 0.1,
+    "N": 50
+  },
+  {
+    "name": "SIR epidemic",
+    "file": "sir_epidemic.ant",
+    "T": 100,
+    "dt": 1,
+    "N": 200
+  },
+  {
+    "name": "Brusselator (3-molecule reaction)",
+    "file": "brusselator.ant",
+    "T": 20,
+    "dt": 0.1,
+    "N": 50
+  },
+  {
+    "name": "Schlogl bistable switch",
+    "file": "schlogl.ant",
+    "T": 4,
+    "dt": 0.05,
+    "N": 100
+  },
+  {
+    "name": "Gene expression (bursting)",
+    "file": "gene_expression.ant",
+    "T": 100,
+    "dt": 1,
+    "N": 200
+  },
+  {
+    "name": "Toggle switch (Hill kinetics)",
+    "file": "toggle_switch.ant",
+    "T": 30,
+    "dt": 0.3,
+    "N": 100
+  }
 ]

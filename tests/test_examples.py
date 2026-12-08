@@ -11,7 +11,7 @@ from app.parser import parse_model
 EX = Path(__file__).resolve().parent.parent / "examples"
 INDEX = json.loads((EX / "index.json").read_text())
 # These use only explicit rate laws, so Tellurium reads them exactly as we do (a bare `; k` would differ).
-EXPLICIT = {"michaelis_menten.ant", "michaelis_menten_function.ant", "toggle_switch.ant"}
+EXPLICIT = {"michaelis_menten.ant", "michaelis_menten_function.ant", "toggle_switch.ant", "mm_pathway.ant"}
 
 
 def test_index_points_at_existing_files():

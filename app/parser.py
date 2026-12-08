@@ -29,6 +29,7 @@ LABEL = re.compile(rf"^({NAME})\s*:\s*(.*)$")
 ASSIGN = re.compile(rf"^\$?({NAME})\s*(:=|=)\s*(.+)$")
 DECL = re.compile(r"^(?:(const|var)\s+)?(?:(species|compartment)\s+)?(.+)$", re.S)
 ITEM = re.compile(rf"^(\$?{NAME})(?:\s+in\s+{NAME})?(?:\s*(:=|=)\s*(.+))?$", re.S)
+IN_COMP = re.compile(rf"^(\$?{NAME})\s+in\s+{NAME}$")
 BOUNDARY_ONLY = re.compile(rf"^\$?{NAME}(?:\s*,\s*\$?{NAME})*$")
 DISPLAY_NAME = re.compile(rf'^{NAME}\s+is\s+"[^"]*"$')
 FUNCTION = re.compile(rf"^function\s+({NAME})\s*\(([^)]*)\)\s*(.*)$", re.S)
@@ -272,6 +273,10 @@ def parse_model(text, bare_rate="mass_action"):
                         out[c] = out.get(c, 0) + n
                 raw_reactions.append({"name": name, "left": clean_left, "right": clean_right, "rate": rate,
                                       "line": lineno, "stmt": stmt, "arrow": am.group()})
+                continue
+            im = IN_COMP.match(stmt)
+            if im:                                   # `S1 in cell`: declares S1 as a species in a compartment
+                add_species(im.group(1), lineno)
                 continue
             if BOUNDARY_ONLY.match(stmt) and "$" in stmt:
                 for item in stmt.split(","):

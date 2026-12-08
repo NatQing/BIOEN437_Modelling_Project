@@ -1,6 +1,8 @@
-# Lotka-Volterra predator-prey (stochastic oscillations; one species can go extinct)
+# Lotka-Volterra predator-prey with prey crowding (stochastic oscillations; predators can die out)
+# Without J4, prey grow without limit once the predators go extinct.
 J1: Prey -> 2 Prey; birth
 J2: Prey + Predator -> 2 Predator; predation
 J3: Predator -> ; death
+J4: 2 Prey -> Prey; crowding
 Prey = 100; Predator = 50
-birth = 1.0; predation = 0.01; death = 1.0
+birth = 1.0; predation = 0.01; death = 1.0; crowding = 0.005

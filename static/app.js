@@ -1,5 +1,6 @@
 const $ = (id) => document.getElementById(id);
-const worker = new Worker("static/worker.js");
+const VERSION = "20261208b";   // bump when files change so browsers do not mix old and new files
+const worker = new Worker(`static/worker.js?v=${VERSION}`);
 let nextId = 1;
 const pending = new Map();
 let lastCsv = null, lastCsvName = "results.csv";
@@ -147,14 +148,14 @@ async function checkModel() {
 let examples = [];
 async function loadExamples() {
   try {
-    examples = await (await fetch("examples/index.json")).json();
+    examples = await (await fetch(`examples/index.json?v=${VERSION}`, { cache: "no-cache" })).json();
   } catch (e) { examples = []; }
   for (const ex of examples) $("example").add(new Option(ex.name, ex.file));
   if (examples.length) await loadExample(examples[0]);
 }
 
 async function loadExample(ex) {
-  const resp = await fetch(`examples/${ex.file}`);
+  const resp = await fetch(`examples/${ex.file}?v=${VERSION}`, { cache: "no-cache" });
   if (!resp.ok) return showError(`Could not load example ${ex.file}`);
   $("model").value = await resp.text();
   $("tend").value = ex.T; $("dt").value = ex.dt; $("nruns").value = ex.N;

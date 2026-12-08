@@ -135,3 +135,21 @@ def test_export_is_antimony_that_reimports_identically():
     counts = [80, 10, 5]
     assert m2.propensities(counts) == pytest.approx(m.propensities(counts))
     assert [r.name for r in m2.reactions] == [r.name for r in m.reactions]
+
+
+def test_in_compartment_statements_and_boundary_species_with_dollar():
+    """A typical Tellurium export: standalone `S1 in cell;` lines, $-boundary species, parenthesised MM rates."""
+    m = parse_model("""
+    model MM_Pathway()
+      compartment cell = 1.0;
+      species $X0, S1, S2, $X1;
+      $X0 in cell; S1 in cell; S2 in cell; $X1 in cell;
+      J1: $X0 -> S1; (Vmax1 * X0) / (Km1 + X0);
+      J2: S1  -> S2; (Vmax2 * S1) / (Km2 + S1);
+      J3: S2  -> $X1; (Vmax3 * S2) / (Km3 + S2);
+      X0 = 10.0; S1 = 0.0; S2 = 0.0; X1 = 0.0;
+      Vmax1 = 1.5;  Km1 = 2.0;  Vmax2 = 2.0;  Km2 = 1.5;  Vmax3 = 1.2;  Km3 = 1.0;
+    end
+    """)
+    assert m.species == ["X0", "S1", "S2", "X1"] and m.boundary == {"X0", "X1"}
+    assert m.propensities([10, 0, 0, 0])[0] == pytest.approx(1.5 * 10 / 12)
