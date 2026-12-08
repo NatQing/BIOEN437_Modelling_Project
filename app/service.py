@@ -5,7 +5,7 @@ import json
 from .export import ensemble_csv, single_run_csv, to_antimony
 from .errors import SimulationError
 from .parser import ParseError, parse_model
-from .plotting import fig_to_png, plot_ensemble, plot_single
+from .plotting import fig_to_png, plot_ensemble, plot_single, species_colors
 from .session import Session
 from . import validation
 
@@ -36,7 +36,7 @@ def check_model(text, bare_rate="mass_action"):
         reactions.append({"name": r.name, "text": f"{_side_text(r.reactants)} → {_side_text(r.products)}",
                           "species": involved})
     return json.dumps({"ok": True, "species": m.species, "boundary": sorted(m.boundary),
-                       "reactions": reactions})
+                       "colors": species_colors(m.species), "reactions": reactions})
 
 
 def _size(size):

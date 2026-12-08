@@ -46,7 +46,7 @@ button.link { background:none; border:none; color:var(--accent); padding:2px 6px
 .actions button { font-size:.8rem; padding:6px 4px; }
 
 .card { border:1px solid var(--line); border-radius:6px; padding:10px; display:flex; flex-direction:column; gap:8px; flex:none; }
-.card.grow { flex:none; }
+.card.grow { flex:1 1 140px; min-height:140px; }
 .card-head { display:flex; align-items:center; gap:2px; }
 .spacer { flex:1; }
 .fields { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
@@ -58,10 +58,10 @@ button.link { background:none; border:none; color:var(--accent); padding:2px 6px
 .wrap-opt { align-self:flex-end; color:var(--muted); }
 
 /* reaction tree: a checkbox per reaction, expandable list of its variables */
-.tree { max-height:150px; overflow:auto; display:flex; flex-direction:column; gap:1px; }
+.tree { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:2px; }
 .tree details { border-radius:6px; }
 .tree details[open] { background:var(--soft); }
-.tree summary { display:flex; align-items:center; gap:6px; padding:2px 6px; cursor:pointer; list-style:none; border-radius:6px; }
+.tree summary { display:flex; align-items:center; gap:6px; padding:4px 6px; cursor:pointer; list-style:none; border-radius:6px; }
 .tree summary::-webkit-details-marker { display:none; }
 .tree summary::before { content:"▸"; color:var(--muted); width:1em; transition:transform .12s; }
 .tree details[open] > summary::before { transform:rotate(90deg); }
@@ -70,6 +70,7 @@ button.link { background:none; border:none; color:var(--accent); padding:2px 6px
 .rx-text { color:var(--muted); font-size:.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
 .sp-list { display:flex; flex-wrap:wrap; gap:4px 14px; padding:2px 8px 8px 30px; }
 .sp-list label { display:flex; align-items:center; gap:5px; font-size:.9rem; cursor:pointer; }
+.swatch { width:.85rem; height:.85rem; border-radius:3px; flex:none; border:1px solid rgba(0,0,0,.25); }
 .tag { font-size:.7rem; color:var(--muted); border:1px solid var(--line); border-radius:4px; padding:0 4px; }
 input[type=checkbox] { padding:0; accent-color: var(--accent); width:1rem; height:1rem; cursor:pointer; }
 
@@ -85,6 +86,8 @@ progress { width:100%; height:12px; flex:none; }
 @media (max-width: 1199px) {
   main { grid-template-columns: minmax(300px, 1fr) minmax(0, 1.5fr); grid-template-rows: minmax(240px, 1fr) auto;
          grid-template-areas: "editor results" "controls results"; }
+  .tree { max-height: 200px; flex:none; }
+  .card.grow { flex:none; min-height:0; }
 }
 /* one column on narrow screens: page scrolls */
 @media (max-width: 759px) {

@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const VERSION = "20261208c";   // bump when files change so browsers do not mix old and new files
+const VERSION = "20261208d";   // bump when files change so browsers do not mix old and new files
 const worker = new Worker(`static/worker.js?v=${VERSION}`);
 let nextId = 1;
 const pending = new Map();       // call id -> { resolve, onProgress, onPreview }
@@ -59,7 +59,7 @@ function download(name, text, type = "text/csv") {
 // ---------- plot-variable tree: one checkbox per reaction, expandable list of its variables ----------
 const selected = new Map();   // species -> checked?
 const openRx = new Set();     // reaction names whose list is expanded
-let reactions = [], allSpecies = [], boundary = new Set();
+let reactions = [], allSpecies = [], boundary = new Set(), colors = {};
 
 function renderTree() {
   const tree = $("tree");
@@ -73,7 +73,10 @@ function renderTree() {
     const box = document.createElement("input");
     box.type = "checkbox"; box.dataset.sp = sp;
     box.onchange = () => { selected.set(sp, box.checked); syncChecks(); scheduleReplot(); };
-    label.append(box, document.createTextNode(sp));
+    const sw = document.createElement("span");
+    sw.className = "swatch"; sw.style.background = colors[sp] || "transparent";
+    sw.title = "Colour of this variable in the plot";
+    label.append(box, sw, document.createTextNode(sp));
     if (boundary.has(sp)) { const t = document.createElement("span"); t.className = "tag"; t.textContent = "const"; label.append(t); }
     return label;
   };
@@ -149,6 +152,7 @@ async function checkModel() {
   reactions = r.reactions;
   allSpecies = r.species;
   boundary = new Set(r.boundary);
+  colors = r.colors || {};
   for (const s of allSpecies) if (!selected.has(s)) selected.set(s, !boundary.has(s));   // constants start unchecked
   renderTree();
 }

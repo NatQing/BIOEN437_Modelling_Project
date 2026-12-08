@@ -1,4 +1,5 @@
 """Matplotlib plots. Single run: step plot. Ensemble: mean line with +-1 SD band."""
+import colorsys
 import io
 
 import matplotlib
@@ -12,6 +13,26 @@ try:  # seaborn is optional; it only changes the look
     sns.set_theme(style="whitegrid")
 except Exception:  # pragma: no cover
     pass
+
+
+LEGEND_MAX = 20   # no legend above this many plotted variables (it would cover the plot)
+
+
+def species_colors(species):
+    """{name: '#rrggbb'}: one fixed colour per variable, set by its position in the model, so a variable
+    keeps its colour whichever others are shown. tab10 up to 10 variables, tab20 up to 20, then
+    evenly spread hues."""
+    n = len(species)
+    out = {}
+    for i, name in enumerate(species):
+        if n <= 10:
+            rgb = plt.get_cmap("tab10")(i)[:3]
+        elif n <= 20:
+            rgb = plt.get_cmap("tab20")(i)[:3]
+        else:
+            rgb = colorsys.hsv_to_rgb((i * 0.618033988749895) % 1.0, 0.65, 0.85)
+        out[name] = matplotlib.colors.to_hex(rgb)
+    return out
 
 
 def fig_to_png(fig):
@@ -32,21 +53,24 @@ def plot_single(traj, species, t_end, size=None):
     if times[-1] < t_end:  # hold the last state to the end time
         times = np.append(times, t_end)
         counts = np.vstack([counts, counts[-1]])
+    colors = species_colors(traj.species)
     for s in species:
-        ax.plot(times, counts[:, traj.species.index(s)], drawstyle="steps-post", label=s)
+        ax.plot(times, counts[:, traj.species.index(s)], drawstyle="steps-post", label=s, color=colors[s])
     ax.set_xlabel("time")
     ax.set_ylabel("molecule count")
     ax.set_xlim(0, t_end)
-    ax.legend()
+    if len(species) <= LEGEND_MAX:
+        ax.legend()
     fig.tight_layout()
     return fig
 
 
 def plot_ensemble(ens, species, overlay=False, max_overlay=50, size=None):
     fig, ax = plt.subplots(figsize=_figsize(size))
+    colors = species_colors(ens.species)
     for s in species:
-        line, = ax.plot(ens.grid, ens.mean[s], label=f"{s} mean")
-        color = line.get_color()
+        color = colors[s]
+        ax.plot(ens.grid, ens.mean[s], label=f"{s} mean", color=color)
         if overlay:
             for run in ens.runs[s][:max_overlay]:
                 ax.plot(ens.grid, run, color=color, alpha=0.12, linewidth=0.8, drawstyle="steps-post")
@@ -54,7 +78,8 @@ def plot_ensemble(ens, species, overlay=False, max_overlay=50, size=None):
     ax.set_xlabel("time")
     ax.set_ylabel("molecule count")
     ax.set_title(f"Mean ± 1 SD of {ens.n_runs} runs")
-    ax.legend()
+    if len(species) <= LEGEND_MAX:
+        ax.legend()
     fig.tight_layout()
     return fig
 
