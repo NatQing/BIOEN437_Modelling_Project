@@ -1,0 +1,16 @@
+/* Michaelis-Menten with a user function, competitive inhibitor held constant,
+   and a reversible product conversion.  Pasted-in Tellurium models look like this. */
+function MM(S, Vmax, Km)
+  Vmax*S/(Km + S)
+end
+
+species S, P, Q
+const species I
+
+J1: S -> P; MM(S, Vmax, Km*(1 + I/Ki))     # competitive inhibition
+J2: P -> Q; kf*P - kr*Q                    # reversible in Antimony: net rate = forward - reverse
+J3: Q -> ; kdeg*Q
+
+S = 400; P = 0; Q = 0; I = 40
+Vmax = 8; Km = 60; Ki = 20
+kf = 0.2; kr = 0.05; kdeg = 0.02

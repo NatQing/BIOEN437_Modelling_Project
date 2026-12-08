@@ -1,0 +1,9 @@
+// Michaelis-Menten rate law: v = Vmax*S/(Km+S), used as the propensity (counts per time)
+// Vmax = kcat*E0 = 0.5*20 = 10 molecules per time unit; Km = 50 molecules.
+model michaelis_menten()
+  J1: S -> P; Vmax*S/(Km + S)
+  S = 500; P = 0
+  kcat = 0.5; E0 = 20
+  Vmax := kcat*E0       # assignment rule: substituted wherever Vmax is used
+  Km = 50
+end

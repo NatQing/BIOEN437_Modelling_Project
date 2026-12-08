@@ -1,0 +1,11 @@
+// Schlogl model: bistable, trimolecular. Single runs sit near ~85 or ~565 molecules of X.
+// (Gillespie 1977 constants.)
+model schlogl()
+  A + 2 X -> 3 X; c1
+  3 X -> A + 2 X; c2
+  B -> X; c3
+  X -> B; c4
+  const species A, B
+  X = 250; A = 100000; B = 200000
+  c1 = 3e-7; c2 = 1e-4; c3 = 1e-3; c4 = 3.5
+end

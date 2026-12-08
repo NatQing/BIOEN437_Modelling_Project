@@ -57,12 +57,13 @@ def test_explicit_mass_action_accepted():
     assert m.reactions[0].rate_name == "k3"
 
 
-def test_non_mass_action_rejected():
-    with pytest.raises(ParseError) as e:
-        parse_model("A -> B; k*A*A\nA=1;B=0;k=1")
-    assert e.value.line == 1
-    with pytest.raises(ParseError):
-        parse_model("A -> B; sin(k)*A\nA=1;B=0;k=1")
+def test_general_rate_law_is_accepted_but_junk_is_not():
+    m = parse_model("A -> B; k*A*A\nA=3;B=0;k=2")          # not mass action: allowed as a rate law
+    assert m.reactions[0].rate_ast is not None and m.propensities([3, 0]) == [18.0]
+    for bad in ("A -> B; foo(k)*A", "A -> B; k*A > 2", "A -> B; log(k)", "A -> B; k*"):
+        with pytest.raises(ParseError) as e:
+            parse_model(bad + "\nA=1;B=0;k=1")
+        assert e.value.line == 1
 
 
 def test_empty_model():

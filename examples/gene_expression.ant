@@ -1,0 +1,9 @@
+# Gene expression with promoter switching (bursty mRNA), translation and degradation
+Goff -> Gon; kon
+Gon -> Goff; koff
+Gon -> Gon + M; ktx
+M -> M + Prot; ktl
+M -> ; dm
+Prot -> ; dp
+Goff = 1; Gon = 0; M = 0; Prot = 0
+kon = 0.05; koff = 0.5; ktx = 5; ktl = 2; dm = 0.5; dp = 0.05

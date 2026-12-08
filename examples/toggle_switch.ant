@@ -1,0 +1,12 @@
+// Genetic toggle switch: two proteins repress each other with Hill kinetics (non-mass-action rate laws)
+// Runs commit to U-high or V-high at random.
+function repress(R, alpha, K, n)
+  alpha/(1 + (R/K)^n)
+end
+
+J1: -> U; repress(V, alpha, K, n)
+J2: U -> ; delta*U
+J3: -> V; repress(U, alpha, K, n)
+J4: V -> ; delta*V
+U = 10; V = 10
+alpha = 50; K = 30; n = 2.5; delta = 1

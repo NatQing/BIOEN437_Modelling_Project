@@ -1,0 +1,7 @@
+// SIR epidemic: infection needs a susceptible and an infected molecule (mass action)
+model sir()
+  S + I -> 2 I; beta
+  I -> R; recovery
+  S = 990; I = 10; R = 0
+  beta = 0.0003; recovery = 0.1     // R0 = beta*S/recovery ~ 3
+end

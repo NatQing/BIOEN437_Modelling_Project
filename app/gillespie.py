@@ -5,11 +5,7 @@ from math import log
 
 import numpy as np
 
-from .model import propensity
-
-
-class SimulationError(RuntimeError):
-    pass
+from .errors import SimulationError  # noqa: F401  (re-exported)
 
 
 @dataclass
@@ -40,7 +36,7 @@ def gillespie(model, t_end, rng, max_events=1_000_000):
 
     while True:
         # step 2: propensities and their sum
-        a = [propensity(k, pairs, counts) for k, pairs, _ in compiled]
+        a = [f(counts) for f, _ in compiled]
         a0 = sum(a)
         # step 3: nothing can happen any more
         if a0 <= 0:
@@ -62,7 +58,7 @@ def gillespie(model, t_end, rng, max_events=1_000_000):
         if chosen is None:  # rounding: fall back to the last reaction that can fire
             chosen = max(j for j, aj in enumerate(a) if aj > 0)
         # step 6: apply, advance time, record
-        for i, delta in compiled[chosen][2]:
+        for i, delta in compiled[chosen][1]:
             counts[i] += delta
         t += dt
         times.append(t)

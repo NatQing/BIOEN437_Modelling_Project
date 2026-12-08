@@ -1,5 +1,6 @@
 """Exports: Antimony text (explicit mass-action rates) and CSV."""
 from .model import mass_action_text
+from .ratelaw import to_antimony_text
 
 
 def _num(x):
@@ -7,13 +8,14 @@ def _num(x):
 
 
 def to_antimony(model):
-    """Antimony text for Tellurium. Rates are always explicit (k1*A*B), because a bare k1 is not mass action there."""
+    """Antimony text for Tellurium. Rates are always explicit (k1*A*B or the general rate law), because a bare k1 is not mass action there."""
     lines = ["# Exported from the BIOEN437 stochastic simulation platform"]
     for r in model.reactions:
         left = " + ".join((f"{n} {s}" if n > 1 else s) for s, n in r.reactants.items())
         right = " + ".join((f"{n} {s}" if n > 1 else s) for s, n in r.products.items())
         body = f"{left} -> {right}".replace("  ", " ").strip()
-        lines.append(f"{r.name}: {body}; {mass_action_text(r.rate_name, r.reactants)}")
+        rate = mass_action_text(r.rate_name, r.reactants) if r.rate_ast is None else to_antimony_text(r.rate_ast)
+        lines.append(f"{r.name}: {body}; {rate}")
     free = [s for s in model.species if s not in model.boundary]
     fixed = [s for s in model.species if s in model.boundary]
     if free:

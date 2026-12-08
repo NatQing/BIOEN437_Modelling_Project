@@ -1,0 +1,7 @@
+// Birth-death: Poisson steady state, mean = k1/k2 = 10, variance/mean = 1
+model birth_death()
+  J1: -> A; k1
+  J2: A -> ; k2
+  A = 0
+  k1 = 5; k2 = 0.5
+end

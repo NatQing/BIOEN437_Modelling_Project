@@ -4,14 +4,17 @@ from math import factorial
 
 import numpy as np
 
+from .ratelaw import compile_rate
+
 
 @dataclass
 class Reaction:
     name: str
     reactants: dict  # species name -> positive integer stoichiometry
     products: dict
-    rate_name: str   # name of the rate constant
-    line: int = 0    # source line (for error messages)
+    rate_name: str = ""    # mass action: name of the rate constant ("" for a general rate law)
+    line: int = 0          # source line (for error messages)
+    rate_ast: object = None  # general rate law: ast.Expression over species and constants (None = mass action)
 
 
 @dataclass
@@ -40,22 +43,20 @@ class Model:
 
     def propensities(self, counts):
         """Propensity of every reaction for `counts` (list/array in species order)."""
-        index = {s: i for i, s in enumerate(self.species)}
-        out = []
-        for r in self.reactions:
-            pairs = [(index[s], n) for s, n in r.reactants.items()]
-            out.append(propensity(self.constants[r.rate_name], pairs, counts))
-        return out
+        return [f(counts) for f, _ in self.compile()]
 
     def compile(self):
-        """Plain lists used by the simulation loop: (k, [(species_idx, stoich)], [(species_idx, delta)])."""
+        """Plain lists used by the simulation loop: (propensity_function, [(species_idx, delta)])."""
         index = {s: i for i, s in enumerate(self.species)}
         N = self.stoichiometry_matrix()
         compiled = []
         for j, r in enumerate(self.reactions):
-            pairs = [(index[s], n) for s, n in r.reactants.items()]
             changes = [(i, int(N[i, j])) for i in range(len(self.species)) if N[i, j] != 0]
-            compiled.append((self.constants[r.rate_name], pairs, changes))
+            if r.rate_ast is not None:
+                f = compile_rate(r.rate_ast, index, self.constants, r.name)
+            else:
+                f = mass_action_fn(self.constants[r.rate_name], [(index[s], n) for s, n in r.reactants.items()])
+            compiled.append((f, changes))
         return compiled
 
 
@@ -74,6 +75,16 @@ def propensity(k, reactant_pairs, counts):
     for i, s in reactant_pairs:
         a *= ways(counts[i], s)
     return a
+
+
+def mass_action_fn(k, pairs):
+    """Function counts -> mass-action propensity for one reaction."""
+    if not pairs:
+        return lambda c: k
+    if len(pairs) == 1 and pairs[0][1] == 1:
+        i = pairs[0][0]
+        return lambda c: k * c[i]
+    return lambda c: propensity(k, pairs, c)
 
 
 def mass_action_text(rate_name, reactants):

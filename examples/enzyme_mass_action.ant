@@ -1,0 +1,6 @@
+# Enzyme kinetics written out step by step (mass action): E + S <-> ES -> E + P
+E + S -> ES; kon
+ES -> E + S; koff
+ES -> E + P; kcat
+E = 20; S = 100; ES = 0; P = 0
+kon = 0.005; koff = 0.1; kcat = 0.05

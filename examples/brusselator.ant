@@ -1,0 +1,9 @@
+# Brusselator with volume ~100: a reaction with three reactant molecules (2 X + Y -> 3 X)
+# gives noisy limit-cycle oscillations (b = 3 > 1 + a^2 with a = 1).
+$A -> X; k1
+2 X + Y -> 3 X; k2
+$B + X -> Y; k3
+X -> ; k4
+const species $A, $B
+X = 100; Y = 300; A = 100; B = 3
+k1 = 1; k2 = 0.0002; k3 = 1; k4 = 1

@@ -21,8 +21,13 @@ def fig_to_png(fig):
     return buf.getvalue()
 
 
-def plot_single(traj, species, t_end):
-    fig, ax = plt.subplots(figsize=(8, 4.5))
+def _figsize(size):
+    """Figure size in inches from a size in pixels (the plot panel), default 8 x 4.5."""
+    return (size[0] / 110, size[1] / 110) if size else (8, 4.5)
+
+
+def plot_single(traj, species, t_end, size=None):
+    fig, ax = plt.subplots(figsize=_figsize(size))
     times, counts = traj.times, traj.counts
     if times[-1] < t_end:  # hold the last state to the end time
         times = np.append(times, t_end)
@@ -37,8 +42,8 @@ def plot_single(traj, species, t_end):
     return fig
 
 
-def plot_ensemble(ens, species, overlay=False, max_overlay=50):
-    fig, ax = plt.subplots(figsize=(8, 4.5))
+def plot_ensemble(ens, species, overlay=False, max_overlay=50, size=None):
+    fig, ax = plt.subplots(figsize=_figsize(size))
     for s in species:
         line, = ax.plot(ens.grid, ens.mean[s], label=f"{s} mean")
         color = line.get_color()
