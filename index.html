@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stochastic Simulation Platform</title>
-  <link rel="stylesheet" href="static/style.css?v=20261208g">
+  <link rel="stylesheet" href="static/style.css?v=20261209a">
 </head>
 <body>
   <header>
@@ -73,6 +73,7 @@
           <button id="sel-all" class="link" type="button">All</button>
           <button id="sel-none" class="link" type="button">None</button>
         </div>
+        <div id="tree-count" class="hint count"></div>
         <div id="tree" class="tree"><p class="hint">Variables appear here once the model is valid.</p></div>
       </div>
 
@@ -91,8 +92,17 @@
       </div>
       <progress id="progress" value="0" max="100" hidden></progress>
       <div id="output"><p class="hint">Choose an example or paste a model, then press <b>Run once</b> or <b>Run ensemble</b>.</p></div>
+      <div id="zoom" class="zoom" hidden>
+        <span class="zoom-label">Zoom</span>
+        <span class="dual">
+          <input id="zoom-lo" type="range" min="0" max="1000" value="0" aria-label="Window start">
+          <input id="zoom-hi" type="range" min="0" max="1000" value="1000" aria-label="Window end">
+        </span>
+        <span id="zoom-text" class="hint"></span>
+        <button id="zoom-reset" type="button" title="Show the whole time range">Reset</button>
+      </div>
     </section>
   </main>
-  <script type="module" src="static/app.js?v=20261208g"></script>
+  <script type="module" src="static/app.js?v=20261209a"></script>
 </body>
 </html>
