@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stochastic Simulation Platform</title>
-  <link rel="stylesheet" href="static/style.css?v=20261209a">
+  <link rel="stylesheet" href="static/style.css?v=20261209b">
 </head>
 <body>
   <header>
@@ -98,11 +98,15 @@
           <input id="zoom-lo" type="range" min="0" max="1000" value="0" aria-label="Window start">
           <input id="zoom-hi" type="range" min="0" max="1000" value="1000" aria-label="Window end">
         </span>
-        <span id="zoom-text" class="hint"></span>
+        <span class="zoom-nums" title="Type exact time points">
+          <input id="zoom-from" type="number" min="0" step="any" aria-label="Window start time">
+          <span>–</span>
+          <input id="zoom-to" type="number" min="0" step="any" aria-label="Window end time">
+        </span>
         <button id="zoom-reset" type="button" title="Show the whole time range">Reset</button>
       </div>
     </section>
   </main>
-  <script type="module" src="static/app.js?v=20261209a"></script>
+  <script type="module" src="static/app.js?v=20261209b"></script>
 </body>
 </html>

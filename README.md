@@ -21,7 +21,7 @@ Python runs in the browser (Pyodide, in a Web Worker); nothing is installed and 
 **Results**
 - **Plot variables** panel: one checkbox per reaction (expand to see its species), All/None, the total number of reactions and variables (and how many are shown), a fixed colour per
   species (the same colour whatever else is selected). The legend is dropped when more than 20 variables are plotted.
-- **Zoom** slider under the plot (two handles, with Reset): show any time window; the y axis refits to it. It is a
+- **Zoom** slider under the plot (two handles, two boxes for typing exact start and end times, Reset): show any time window; the y axis refits to it. It is a
   re-plot from the stored runs (no simulation); the CSV always holds the whole run.
 - Plot size follows the window; **Download CSV** (single run: event table; ensemble: grid with mean, SD and runs).
 - Changing options re-plots from stored runs without re-simulating; N or end time can be extended or reduced

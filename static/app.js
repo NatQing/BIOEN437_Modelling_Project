@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const VERSION = "20261209a";   // bump when files change so browsers do not mix old and new files
+const VERSION = "20261209b";   // bump when files change so browsers do not mix old and new files
 const worker = new Worker(`static/worker.js?v=${VERSION}`);
 let nextId = 1;
 const pending = new Map();       // call id -> { resolve, onProgress, onPreview }
@@ -244,15 +244,41 @@ const viewArgs = (kind) => [kind, $("tend").value, $("dt").value, $("nruns").val
 const zlo = $("zoom-lo"), zhi = $("zoom-hi");
 function zoomWindow() {   // [from, to] in time units, or null for everything
   const T = Number($("tend").value);
+  if (zoomExact && zoomExact[1] <= T && !(zoomExact[0] <= 0 && zoomExact[1] >= T)) return zoomExact;
   const a = Number(zlo.value) / 1000, b = Number(zhi.value) / 1000;
   if (!(T > 0) || (a <= 0 && b >= 1)) return null;
   return [a * T, b * T];
 }
-function zoomText() {
-  const w = zoomWindow(), T = Number($("tend").value);
-  $("zoom-text").textContent = w ? `t = ${+w[0].toPrecision(4)} – ${+w[1].toPrecision(4)}` : `t = 0 – ${+T.toPrecision(4) || ""}`;
+const zfrom = $("zoom-from"), zto = $("zoom-to");
+const fmt = (x) => String(+x.toPrecision(6));
+function zoomText() {            // show the window in the number boxes (not while one is being typed in)
+  const T = Number($("tend").value);
+  const w = zoomWindow() || [0, T];
+  if (document.activeElement !== zfrom) zfrom.value = fmt(w[0]);
+  if (document.activeElement !== zto) zto.value = T > 0 ? fmt(w[1]) : "";
+  zfrom.max = zto.max = T > 0 ? T : "";
+}
+// typed time points -> slider positions (the window is kept inside 0..end time, start before end)
+function fromTyped() {
+  const T = Number($("tend").value);
+  if (!(T > 0)) return;
+  let a = zfrom.value === "" ? 0 : Number(zfrom.value), b = zto.value === "" ? T : Number(zto.value);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return;
+  a = Math.max(0, Math.min(a, T)); b = Math.max(0, Math.min(b, T));
+  if (!(b > a)) return;          // wait until the pair makes sense
+  zlo.value = Math.round(1000 * a / T); zhi.value = Math.round(1000 * b / T);
+  // keep exactly what was typed rather than the slider's rounding
+  zoomExact = [a, b];
+  clearTimeout(replotTimer);
+  replotTimer = setTimeout(replot, 400);
+}
+let zoomExact = null;           // exact typed window; cleared as soon as a slider moves
+for (const el of [zfrom, zto]) {
+  el.oninput = fromTyped;
+  el.onchange = () => { el.blur(); zoomText(); };
 }
 function onZoom(which) {
+  zoomExact = null;
   const gap = 5;   // keep the handles at least 0.5% apart
   if (which === "lo" && Number(zlo.value) > Number(zhi.value) - gap) zlo.value = Number(zhi.value) - gap;
   if (which === "hi" && Number(zhi.value) < Number(zlo.value) + gap) zhi.value = Number(zlo.value) + gap;
@@ -262,12 +288,12 @@ function onZoom(which) {
 }
 zlo.oninput = () => onZoom("lo");
 zhi.oninput = () => onZoom("hi");
-$("zoom-reset").onclick = () => { zlo.value = 0; zhi.value = 1000; zoomText(); scheduleReplot(); };
+$("zoom-reset").onclick = () => { zoomExact = null; zlo.value = 0; zhi.value = 1000; zoomText(); scheduleReplot(); };
 $("tend").addEventListener("input", zoomText);
 
 function setRunning(on) {
   busy = on;
-  for (const el of [zlo, zhi, $("zoom-reset")]) el.disabled = on;
+  for (const el of [zlo, zhi, zfrom, zto, $("zoom-reset")]) el.disabled = on;
   setButtons(!on && pythonReady);
   $("runctl").hidden = !on;
   $("pause").textContent = "Pause";
