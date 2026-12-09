@@ -46,7 +46,25 @@ def _figsize(size):
     return (size[0] / 110, size[1] / 110) if size else (8, 4.5)
 
 
-def plot_single(traj, species, t_end, size=None):
+def _zoom(ax, window, series):
+    """Show only the time window (lo, hi). `series` = [(x, y)] arrays of what is drawn: the y axis is fitted to
+    the part inside the window, including the value held over from just before it (step plots)."""
+    lo, hi = window
+    ax.set_xlim(lo, hi)
+    ys = []
+    for x, y in series:
+        x, y = np.asarray(x), np.asarray(y)
+        first = max(0, int(np.searchsorted(x, lo, side="right")) - 1)
+        last = int(np.searchsorted(x, hi, side="left")) + 1
+        if last > first:
+            ys.append(y[first:last])
+    if ys:
+        ymin, ymax = min(float(np.min(v)) for v in ys), max(float(np.max(v)) for v in ys)
+        pad = 0.05 * (ymax - ymin) or 0.5
+        ax.set_ylim(ymin - pad, ymax + pad)
+
+
+def plot_single(traj, species, t_end, size=None, window=None):
     fig, ax = plt.subplots(figsize=_figsize(size))
     times, counts = traj.times, traj.counts
     if times[-1] < t_end:  # hold the last state to the end time
@@ -58,13 +76,15 @@ def plot_single(traj, species, t_end, size=None):
     ax.set_xlabel("time")
     ax.set_ylabel("molecule count")
     ax.set_xlim(0, t_end)
+    if window:
+        _zoom(ax, window, [(times, counts[:, traj.species.index(s)]) for s in species])
     if len(species) <= LEGEND_MAX:
         ax.legend()
     fig.tight_layout()
     return fig
 
 
-def plot_ensemble(ens, species, overlay=False, max_overlay=50, size=None):
+def plot_ensemble(ens, species, overlay=False, max_overlay=50, size=None, window=None):
     fig, ax = plt.subplots(figsize=_figsize(size))
     colors = species_colors(ens.species)
     for s in species:
@@ -77,6 +97,13 @@ def plot_ensemble(ens, species, overlay=False, max_overlay=50, size=None):
     ax.set_xlabel("time")
     ax.set_ylabel("molecule count")
     ax.set_title(f"Mean ± 1 SD of {ens.n_runs} runs")
+    if window:
+        series = []
+        for s in species:
+            series += [(ens.grid, ens.mean[s] - ens.sd[s]), (ens.grid, ens.mean[s] + ens.sd[s])]
+            if overlay:
+                series += [(ens.grid, run) for run in ens.runs[s][:max_overlay]]
+        _zoom(ax, window, series)
     if len(species) <= LEGEND_MAX:
         ax.legend()
     fig.tight_layout()

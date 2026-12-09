@@ -143,21 +143,36 @@ def advance_job(seconds=0.1):
     return json.dumps({"ok": True, "done": done, **SESSION.progress()})
 
 
-def render(kind, t_end, spacing, n_runs, species, overlay, size=None):
+def _window(view, t_end):
+    """(lo, hi) inside [0, t_end], or None for the whole run."""
+    if view is None:
+        return None
+    view = list(view)
+    if len(view) != 2:
+        return None
+    lo, hi = max(0.0, float(view[0])), min(float(t_end), float(view[1]))
+    if not hi > lo or (lo <= 0 and hi >= t_end):
+        return None
+    return lo, hi
+
+
+def render(kind, t_end, spacing, n_runs, species, overlay, size=None, view=None):
     """Plot and CSV from the stored runs, with no simulation. Uses the runs available for these options;
-    `needs_run` is true when more simulation is needed to show anything (or everything) asked for."""
+    `needs_run` is true when more simulation is needed to show anything (or everything) asked for.
+    `view` = [t_from, t_to] zooms the plot into that time window (the CSV always has everything)."""
     if SESSION.model is None:
         return json.dumps({"ok": False, "needs_run": True, "error": "Nothing has been simulated yet."})
     try:
         t_end, spacing, n_runs = _options(kind, t_end, spacing, n_runs)
         model = SESSION.model
         chosen = _plot_list(model, species)
+        window = _window(view, t_end)
         if kind == "single":
             got = SESSION.single(t_end)
             if got is None:
                 return json.dumps({"ok": False, "needs_run": True, "error": "Nothing has been simulated yet."})
             traj, horizon = got
-            fig = plot_single(traj, chosen, horizon, _size(size))
+            fig = plot_single(traj, chosen, horizon, _size(size), window)
             partial = horizon < t_end
             info = f"{len(traj.times) - 1} reaction events"
             if partial:
@@ -170,7 +185,7 @@ def render(kind, t_end, spacing, n_runs, species, overlay, size=None):
                                "error": "The stored runs do not reach this end time yet."})
         if ens.n_runs * len(model.species) * len(ens.grid) > MAX_CELLS:
             return _fail("N x grid points is too large for the browser. Reduce N or increase the grid spacing.")
-        fig = plot_ensemble(ens, chosen, bool(overlay), size=_size(size))
+        fig = plot_ensemble(ens, chosen, bool(overlay), size=_size(size), window=window)
         partial = ens.n_runs < n_runs
         info = f"{ens.n_runs} runs on {len(ens.grid)} grid points"
         if partial:

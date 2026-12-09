@@ -94,7 +94,7 @@ async function drain(job) {
 }
 
 async function runJob(id, args) {
-  const [kind, text, T, dt, N, seed, bare, species, overlay, size, threads] = args;
+  const [kind, text, T, dt, N, seed, bare, species, overlay, size, threads, view] = args;
   ctl = { paused: false, stop: false, wake: null };
   const start = JSON.parse(timed(() => service.start_job(kind, text, T, dt, N, seed, bare)));
   if (!start.ok) return postMessage({ type: "result", id, result: JSON.stringify(start) });
@@ -107,7 +107,7 @@ async function runJob(id, args) {
     while (!finished && !ctl.stop && !job.error) {
       if (ctl.paused) {
         await drain(job);
-        postMessage({ type: "preview", id, result: timed(() => service.render(kind, T, dt, N, species, overlay, size)) });
+        postMessage({ type: "preview", id, result: timed(() => service.render(kind, T, dt, N, species, overlay, size, view)) });
         await new Promise((r) => { ctl.wake = r; });
         pool.forEach(dispatch);
         continue;
@@ -131,7 +131,7 @@ async function runJob(id, args) {
   failure = failure || job.error;
   if (failure) return postMessage({ type: "result", id, result: JSON.stringify({ ok: false, error: failure }) });
   finished = finished || JSON.parse(timed(() => service.job_done()));
-  const out = JSON.parse(timed(() => service.render(kind, T, dt, N, species, overlay, size)));
+  const out = JSON.parse(timed(() => service.render(kind, T, dt, N, species, overlay, size, view)));
   postMessage({ type: "result", id, result: JSON.stringify({
     ...out, reused: start.reused, cached_runs: start.cached_runs, stopped: ctl.stop && !finished,
     threads: job.on ? pool.length + 1 : 1 }) });

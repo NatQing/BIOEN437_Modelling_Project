@@ -57,3 +57,24 @@ def test_memory_stats_reports_stored_runs():
     service.run_ensemble_json(SPEC_EXAMPLE, 5, 1, 20, "3", ["A"], False)
     m = json.loads(service.memory_stats())
     assert m["stored_events"] > 0 and m["stored_bytes"] == 10 * m["stored_events"]
+
+
+def test_zoom_window_changes_the_plot_not_the_data():
+    import json
+    from app import service
+    from app.examples import BIRTH_DEATH
+    out = json.loads(service.run_ensemble_json(BIRTH_DEATH, 10, 0.5, 20, 3, ["X"], False))
+    assert out["ok"]
+    full = json.loads(service.render("ensemble", 10, 0.5, 20, ["X"], False))
+    zoom = json.loads(service.render("ensemble", 10, 0.5, 20, ["X"], False, None, [2, 4]))
+    assert zoom["ok"] and zoom["png"] != full["png"]
+    assert zoom["csv"] == full["csv"]                       # the CSV always has the whole run
+    whole = json.loads(service.render("ensemble", 10, 0.5, 20, ["X"], False, None, [0, 10]))
+    assert whole["png"] == full["png"]                      # a window covering everything is no zoom
+    assert json.loads(service.render("single", 10, 0.5, 1, ["X"], False, None, [1, 3]))["ok"]
+
+
+def test_window_helper():
+    from app.service import _window
+    assert _window(None, 10) is None and _window([0, 10], 10) is None
+    assert _window([2, 4], 10) == (2, 4) and _window([-1, 50], 10) is None and _window([5, 5], 10) is None

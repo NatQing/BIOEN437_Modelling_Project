@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const VERSION = "20261208g";   // bump when files change so browsers do not mix old and new files
+const VERSION = "20261209a";   // bump when files change so browsers do not mix old and new files
 const worker = new Worker(`static/worker.js?v=${VERSION}`);
 let nextId = 1;
 const pending = new Map();       // call id -> { resolve, onProgress, onPreview }
@@ -84,6 +84,7 @@ let reactions = [], allSpecies = [], boundary = new Set(), colors = {};
 function renderTree() {
   const tree = $("tree");
   tree.innerHTML = "";
+  updateCount();
   if (!reactions.length) {
     tree.innerHTML = '<p class="hint">Variables appear here once the model is valid.</p>';
     return;
@@ -137,7 +138,15 @@ function renderTree() {
   syncChecks();
 }
 
+function updateCount() {
+  const nr = reactions.length, nv = allSpecies.length;
+  const shown = allSpecies.filter((s) => selected.get(s)).length;
+  $("tree-count").textContent = nr || nv
+    ? `${nr} reaction${nr === 1 ? "" : "s"} · ${nv} variable${nv === 1 ? "" : "s"} (${shown} shown)` : "";
+}
+
 function syncChecks() {
+  updateCount();
   for (const box of document.querySelectorAll("#tree input[data-sp]")) box.checked = !!selected.get(box.dataset.sp);
   for (const d of document.querySelectorAll("#tree details")) {
     const cb = d.querySelector(".rx-cb");
@@ -229,10 +238,36 @@ function needSpecies() {
 }
 
 const viewArgs = (kind) => [kind, $("tend").value, $("dt").value, $("nruns").value, selectedSpecies(),
-                            $("overlay").checked, plotSize()];
+                            $("overlay").checked, plotSize(), zoomWindow()];
+
+// ---------- zoom: a time window over the plot (a re-plot from the stored runs, no simulation) ----------
+const zlo = $("zoom-lo"), zhi = $("zoom-hi");
+function zoomWindow() {   // [from, to] in time units, or null for everything
+  const T = Number($("tend").value);
+  const a = Number(zlo.value) / 1000, b = Number(zhi.value) / 1000;
+  if (!(T > 0) || (a <= 0 && b >= 1)) return null;
+  return [a * T, b * T];
+}
+function zoomText() {
+  const w = zoomWindow(), T = Number($("tend").value);
+  $("zoom-text").textContent = w ? `t = ${+w[0].toPrecision(4)} – ${+w[1].toPrecision(4)}` : `t = 0 – ${+T.toPrecision(4) || ""}`;
+}
+function onZoom(which) {
+  const gap = 5;   // keep the handles at least 0.5% apart
+  if (which === "lo" && Number(zlo.value) > Number(zhi.value) - gap) zlo.value = Number(zhi.value) - gap;
+  if (which === "hi" && Number(zhi.value) < Number(zlo.value) + gap) zhi.value = Number(zlo.value) + gap;
+  zoomText();
+  clearTimeout(replotTimer);
+  replotTimer = setTimeout(replot, 120);
+}
+zlo.oninput = () => onZoom("lo");
+zhi.oninput = () => onZoom("hi");
+$("zoom-reset").onclick = () => { zlo.value = 0; zhi.value = 1000; zoomText(); scheduleReplot(); };
+$("tend").addEventListener("input", zoomText);
 
 function setRunning(on) {
   busy = on;
+  for (const el of [zlo, zhi, $("zoom-reset")]) el.disabled = on;
   setButtons(!on && pythonReady);
   $("runctl").hidden = !on;
   $("pause").textContent = "Pause";
@@ -245,6 +280,7 @@ function showResult(r, kind) {
   lastCsv = r.csv; lastCsvName = kind === "single" ? "single_run.csv" : "ensemble.csv";
   showImage(r);
   $("dl-csv").disabled = false;
+  $("zoom").hidden = false; zoomText();
   $("seed").placeholder = `random (using ${r.seed})`;
 }
 
@@ -269,7 +305,7 @@ async function runJob(kind) {
   setRunning(true);
   $("info").textContent = "Running…";
   const args = [kind, $("model").value, $("tend").value, $("dt").value, $("nruns").value, $("seed").value,
-                $("bare").value, selectedSpecies(), $("overlay").checked, plotSize(), threadCount()];
+                $("bare").value, selectedSpecies(), $("overlay").checked, plotSize(), threadCount(), zoomWindow()];
   const r = await call("run_job", args, {
     onProgress: (m) => {
       $("progress").value = 100 * m.frac;
