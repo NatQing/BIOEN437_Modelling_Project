@@ -72,7 +72,7 @@ Tests live in `tests/`, run automatically with `pytest` (GitHub Actions) and fro
 
 ## **7\. Language and framework**
 
-**Python.** It is the easiest language for the team, so we can understand and explain every line. NumPy lets us vectorise the gridding and the ensemble statistics. Tellurium is itself a Python package, so the reference comparison needs no translation. LLM assistants are strongest in Python, which makes AI-assisted development more reliable. \[Team: add anything else.\]
+**Python.** It is the easiest language for the team, so we can understand and explain every line. NumPy lets us vectorise the gridding and the ensemble statistics. Tellurium is itself a Python package, so the reference comparison needs no translation. LLM assistants are strongest in Python, which makes AI-assisted development more reliable.
 
 **Framework:** a static site on GitHub Pages running the Python code in the browser with **Pyodide** (Python compiled to WebAssembly, includes NumPy and Matplotlib), inside a Web Worker so the page stays responsive and can show a progress bar. Plain HTML/JS for the page. Matplotlib draws the plots. No server. Same Python package is tested natively with `pytest`.
 
