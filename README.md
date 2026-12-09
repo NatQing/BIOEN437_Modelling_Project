@@ -40,7 +40,10 @@ Python runs in the browser (Pyodide, in a Web Worker); nothing is installed and 
 
 **Validation**
 - **Validation tests** button runs V1 (birth-death vs the Poisson distribution), V2 (ensemble vs Tellurium's
-  saved output) and V3 (same seed gives the same result) in the page. The `pytest` suite covers the rest.
+  saved output) and V3 (same seed gives the same result) in the page. Seeds are random on every run and are shown in
+  each result; each result expands into a graph (V2: means, SDs and the difference in standard errors against
+  Tellurium; V3: identical runs on top of each other, a different seed apart). A 3-standard-error test can fail by
+  chance about once in a hundred runs: run it again. The `pytest` suite covers the rest.
 
 **Layout:** three panels (editor | controls | results) on wide screens, two columns below 1200 px, one below 760 px.
 

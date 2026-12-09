@@ -144,3 +144,50 @@ def plot_histogram(values, title, poisson_mean=None):
     ax.legend()
     fig.tight_layout()
     return fig
+
+
+def plot_v2(grid, species, ours_mean, ours_sd, ref_mean, ref_sd, z_mean, z_sd, n_ours, n_ref):
+    """V2 figure: our mean and SD over Tellurium's, and the difference in standard errors."""
+    colors = species_colors(species)
+    fig, axes = plt.subplots(3, 1, figsize=(7, 8.5), sharex=True)
+    for s in species:
+        axes[0].plot(grid, ours_mean[s], color=colors[s], label=f"{s} (this site)")
+        axes[0].plot(grid, ref_mean[s], color=colors[s], linestyle="--", marker="o", markersize=3, label=f"{s} (Tellurium)")
+        axes[1].plot(grid, ours_sd[s], color=colors[s])
+        axes[1].plot(grid, ref_sd[s], color=colors[s], linestyle="--", marker="o", markersize=3)
+        axes[2].plot(grid, z_mean[s], color=colors[s], label=f"{s} mean")
+        axes[2].plot(grid, z_sd[s], color=colors[s], linestyle=":", label=f"{s} SD")
+    axes[0].set_ylabel("mean count")
+    axes[0].set_title(f"V2: this site ({n_ours} runs, solid) vs Tellurium ({n_ref} runs, dashed)")
+    axes[0].legend(fontsize=7, ncol=2)
+    axes[1].set_ylabel("standard deviation")
+    for level in (-3, 3):
+        axes[2].axhline(level, color="red", linewidth=0.8, linestyle="--")
+    axes[2].axhline(0, color="black", linewidth=0.6)
+    axes[2].set_ylabel("difference / standard error")
+    axes[2].set_xlabel("time")
+    axes[2].set_title("Difference in standard errors (dashed red = ±3)", fontsize=9)
+    axes[2].legend(fontsize=7, ncol=4)
+    fig.tight_layout()
+    return fig
+
+
+def plot_v3(grid, species, run_a, run_b, run_c, seed):
+    """V3 figure: runs with the same seed lie on top of each other; a different seed does not.
+    run_* are arrays (grid points, species)."""
+    colors = species_colors(species)
+    fig, axes = plt.subplots(2, 1, figsize=(7, 6), sharex=True, gridspec_kw={"height_ratios": [3, 1.6]})
+    for i, s in enumerate(species):
+        axes[0].plot(grid, run_a[:, i], color=colors[s], linewidth=2.5, drawstyle="steps-post", label=f"{s}, seed {seed}")
+        axes[0].plot(grid, run_b[:, i], color="black", linewidth=1, linestyle=":", drawstyle="steps-post")
+        axes[0].plot(grid, run_c[:, i], color=colors[s], linewidth=1.2, alpha=0.55, linestyle="--", drawstyle="steps-post")
+    axes[0].set_ylabel("molecule count")
+    axes[0].set_title(f"V3: solid = seed {seed}; black dots = seed {seed} again (identical); dashed = seed {seed + 1}", fontsize=9)
+    axes[0].legend(fontsize=7, ncol=4)
+    axes[1].plot(grid, np.abs(run_b - run_a).sum(axis=1), color="black", linewidth=2, label=f"seed {seed} again minus first run")
+    axes[1].plot(grid, np.abs(run_c - run_a).sum(axis=1), color="#E07B2E", linewidth=1.5, label=f"seed {seed + 1} minus first run")
+    axes[1].set_ylabel("total |difference|")
+    axes[1].set_xlabel("time")
+    axes[1].legend(fontsize=7)
+    fig.tight_layout()
+    return fig

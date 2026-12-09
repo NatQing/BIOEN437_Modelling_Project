@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const VERSION = "20261209d";   // bump when files change so browsers do not mix old and new files
+const VERSION = "20261209e";   // bump when files change so browsers do not mix old and new files
 const worker = new Worker(`static/worker.js?v=${VERSION}`);
 let nextId = 1;
 const pending = new Map();       // call id -> { resolve, onProgress, onPreview }
@@ -492,17 +492,22 @@ $("validate").onclick = () => withBusy(async () => {
   const results = await call("validation", []);
   $("info").textContent = "Validation finished. Your stored runs are kept: change any option or press Run to see a plot again.";
   $("output").innerHTML = "";
+  $("zoom").hidden = true;
+  const note = document.createElement("p");
+  note.className = "hint";
+  note.textContent = "Random seeds are drawn for every run of the tests (shown in each result). Click a result to see its graph.";
+  $("output").append(note);
   for (const t of results) {
-    const div = document.createElement("div");
-    div.className = "test";
-    const head = document.createElement("div");
+    const box = document.createElement("details");
+    box.className = "test";
+    const head = document.createElement("summary");
     head.innerHTML = `<span class="${t.passed ? "pass" : "fail"}">${t.passed ? "PASS" : "FAIL"}</span> `;
     head.append(t.name);
     const detail = document.createElement("div");
     detail.className = "hint"; detail.textContent = t.detail;
-    div.append(head, detail);
-    if (t.png) { const img = new Image(); img.src = "data:image/png;base64," + t.png; div.append(img); }
-    $("output").append(div);
+    box.append(head, detail);
+    if (t.png) { const img = new Image(); img.src = "data:image/png;base64," + t.png; img.className = "vplot"; box.append(img); }
+    $("output").append(box);
   }
 });
 
