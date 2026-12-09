@@ -41,6 +41,24 @@ def fig_to_png(fig):
     return buf.getvalue()
 
 
+def plot_geometry(fig, dpi=110, pad=0.1):
+    """Where the axes sit inside the PNG that fig_to_png will produce (it crops tightly), as fractions of the
+    image width/height measured from the top-left, plus the x range. Lets the page turn a mouse position into a time."""
+    ax = fig.axes[0]
+    renderer = fig.canvas.get_renderer()
+    tight = fig.get_tightbbox(renderer)
+    box = ax.get_window_extent(renderer)
+    scale = 1.0 / fig.dpi
+    w, h = tight.width + 2 * pad, tight.height + 2 * pad
+    left = (box.x0 * scale - tight.x0 + pad) / w
+    right = (box.x1 * scale - tight.x0 + pad) / w
+    top = (tight.y1 + pad - box.y1 * scale) / h
+    bottom = (tight.y1 + pad - box.y0 * scale) / h
+    x0, x1 = ax.get_xlim()
+    return {"left": left, "right": right, "top": top, "bottom": bottom, "xlim": [x0, x1],
+            "width": round(w * dpi), "height": round(h * dpi)}
+
+
 def _figsize(size):
     """Figure size in inches from a size in pixels (the plot panel), default 8 x 4.5."""
     return (size[0] / 110, size[1] / 110) if size else (8, 4.5)

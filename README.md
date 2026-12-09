@@ -23,6 +23,10 @@ Python runs in the browser (Pyodide, in a Web Worker); nothing is installed and 
   species (the same colour whatever else is selected). The legend is dropped when more than 20 variables are plotted.
 - **Zoom** slider under the plot (two handles, two boxes for typing exact start and end times, Reset): show any time window; the y axis refits to it. It is a
   re-plot from the stored runs (no simulation); the CSV always holds the whole run.
+- **Hover read-out**: move the mouse over the plot to see the time point and each plotted variable's value there
+  (ensemble: mean ± SD at the nearest grid point; single run: the count at that time).
+- **Resizable model box**: drag the right edge of the model panel to widen it (double-click to reset); the plot gets
+  the remaining space and is redrawn at its new size. The width is remembered.
 - Plot size follows the window; **Download CSV** (single run: event table; ensemble: grid with mean, SD and runs).
 - Changing options re-plots from stored runs without re-simulating; N or end time can be extended or reduced
   (see Stored runs below).

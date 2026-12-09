@@ -78,3 +78,19 @@ def test_window_helper():
     from app.service import _window
     assert _window(None, 10) is None and _window([0, 10], 10) is None
     assert _window([2, 4], 10) == (2, 4) and _window([-1, 50], 10) is None and _window([5, 5], 10) is None
+
+
+def test_hover_probe_and_geometry():
+    import json
+    from app import service
+    from app.examples import BIRTH_DEATH
+    service.run_ensemble_json(BIRTH_DEATH, 10, 0.5, 20, 3, ["A"], False)
+    r = json.loads(service.render("ensemble", 10, 0.5, 20, ["A"], False, [900, 500], [2, 6]))
+    g = r["geometry"]
+    assert 0 <= g["left"] < g["right"] <= 1 and 0 <= g["top"] < g["bottom"] <= 1
+    assert g["xlim"] == [2.0, 6.0]
+    p = json.loads(service.probe(3.3))
+    assert p["t"] == 3.5 and p["rows"][0]["name"] == "A" and p["rows"][0]["sd"] >= 0
+    json.loads(service.render("single", 10, 0.5, 1, ["A"], False, [900, 500]))
+    p = json.loads(service.probe(4.0))
+    assert p["t"] == 4.0 and isinstance(p["rows"][0]["value"], int)

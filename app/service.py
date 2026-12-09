@@ -5,7 +5,9 @@ import json
 from .export import ensemble_csv, single_run_csv, to_antimony
 from .errors import SimulationError
 from .parser import ParseError, parse_model
-from .plotting import fig_to_png, plot_ensemble, plot_single, species_colors
+import numpy as np
+
+from .plotting import fig_to_png, plot_ensemble, plot_geometry, plot_single, species_colors
 from .session import Session
 from . import validation
 
@@ -143,6 +145,31 @@ def advance_job(seconds=0.1):
     return json.dumps({"ok": True, "done": done, **SESSION.progress()})
 
 
+_PROBE = {}   # what the last plot shows, for the hover read-out
+
+
+def _geometry(fig):
+    g = plot_geometry(fig)
+    return {k: ([float(x) for x in v] if isinstance(v, list) else float(v)) for k, v in g.items()}
+
+
+def probe(t):
+    """Values under the mouse: for an ensemble the mean and SD at the nearest grid point, for a single run the
+    counts at time t. Returns {"t", "rows": [{"name", "value", "sd"?}]}."""
+    p = _PROBE
+    if not p:
+        return json.dumps({"ok": False})
+    t = float(t)
+    if p["kind"] == "ensemble":
+        i = int(np.argmin(np.abs(p["grid"] - t)))
+        rows = [{"name": s, "value": float(p["mean"][s][i]), "sd": float(p["sd"][s][i])} for s in p["species"]]
+        return json.dumps({"ok": True, "t": float(p["grid"][i]), "rows": rows})
+    traj = p["traj"]
+    k = max(0, int(np.searchsorted(traj.times, t, side="right")) - 1)
+    rows = [{"name": s, "value": int(traj.counts[k, traj.species.index(s)])} for s in p["species"]]
+    return json.dumps({"ok": True, "t": t, "rows": rows})
+
+
 def _window(view, t_end):
     """(lo, hi) inside [0, t_end], or None for the whole run."""
     if view is None:
@@ -173,12 +200,15 @@ def render(kind, t_end, spacing, n_runs, species, overlay, size=None, view=None)
                 return json.dumps({"ok": False, "needs_run": True, "error": "Nothing has been simulated yet."})
             traj, horizon = got
             fig = plot_single(traj, chosen, horizon, _size(size), window)
+            geometry = _geometry(fig)
+            _PROBE.clear()
+            _PROBE.update(kind="single", traj=traj, species=chosen)
             partial = horizon < t_end
             info = f"{len(traj.times) - 1} reaction events"
             if partial:
                 info += f"; simulated to t = {horizon:.4g} of {t_end:.4g}"
             return json.dumps({"ok": True, "png": _png(fig), "csv": single_run_csv(traj), "seed": SESSION.seed,
-                               "info": info, "partial": partial, "needs_run": partial})
+                               "info": info, "partial": partial, "needs_run": partial, "geometry": geometry})
         ens = SESSION.ensemble(n_runs, t_end, spacing)
         if ens is None:
             return json.dumps({"ok": False, "needs_run": True,
@@ -186,12 +216,15 @@ def render(kind, t_end, spacing, n_runs, species, overlay, size=None, view=None)
         if ens.n_runs * len(model.species) * len(ens.grid) > MAX_CELLS:
             return _fail("N x grid points is too large for the browser. Reduce N or increase the grid spacing.")
         fig = plot_ensemble(ens, chosen, bool(overlay), size=_size(size), window=window)
+        geometry = _geometry(fig)
+        _PROBE.clear()
+        _PROBE.update(kind="ensemble", grid=ens.grid, mean=ens.mean, sd=ens.sd, species=chosen)
         partial = ens.n_runs < n_runs
         info = f"{ens.n_runs} runs on {len(ens.grid)} grid points"
         if partial:
             info = f"{ens.n_runs} of {n_runs} runs on {len(ens.grid)} grid points"
         return json.dumps({"ok": True, "png": _png(fig), "csv": ensemble_csv(ens), "seed": SESSION.seed,
-                           "info": info, "partial": partial, "needs_run": partial})
+                           "info": info, "partial": partial, "needs_run": partial, "geometry": geometry})
     except ValueError as e:
         return _fail(str(e))
 

@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const VERSION = "20261209b";   // bump when files change so browsers do not mix old and new files
+const VERSION = "20261209d";   // bump when files change so browsers do not mix old and new files
 const worker = new Worker(`static/worker.js?v=${VERSION}`);
 let nextId = 1;
 const pending = new Map();       // call id -> { resolve, onProgress, onPreview }
@@ -222,13 +222,75 @@ function plotSize() {
   return [Math.max(360, o.clientWidth - 4), Math.max(260, o.clientHeight - 4)];
 }
 
+let plotGeom = null, hoverBusy = false, hoverNext = null;
 function showImage(r) {
   $("output").innerHTML = "";
+  plotGeom = r.geometry || null;
   const img = new Image();
   img.className = "plot";
   img.src = "data:image/png;base64," + r.png;
   img.alt = "Simulation plot";
-  $("output").append(img);
+  img.onmousemove = onHover;
+  img.onmouseleave = hideHover;
+  const line = document.createElement("div"); line.id = "hover-line"; line.hidden = true;
+  const tip = document.createElement("div"); tip.id = "hover-tip"; tip.hidden = true;
+  $("output").append(img, line, tip);
+}
+
+// ---------- hover read-out: time and the value of each plotted variable under the mouse ----------
+function hideHover() {
+  const l = $("hover-line"), t = $("hover-tip");
+  if (l) l.hidden = true;
+  if (t) t.hidden = true;
+  hoverNext = null;
+}
+function plotBox(img) {       // where the image content sits on screen (object-fit: contain)
+  const r = img.getBoundingClientRect();
+  const k = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
+  const w = img.naturalWidth * k, h = img.naturalHeight * k;
+  return { x: r.left + (r.width - w) / 2, y: r.top + (r.height - h) / 2, w, h };
+}
+function onHover(e) {
+  const g = plotGeom, img = e.currentTarget;
+  if (!g || busy || !img.naturalWidth) return hideHover();
+  const box = plotBox(img);
+  const fx = (e.clientX - box.x) / box.w, fy = (e.clientY - box.y) / box.h;
+  if (fx < g.left || fx > g.right || fy < g.top || fy > g.bottom) return hideHover();
+  const t = g.xlim[0] + (fx - g.left) / (g.right - g.left) * (g.xlim[1] - g.xlim[0]);
+  hoverNext = { t, mx: e.clientX, my: e.clientY };
+  if (!hoverBusy) pumpHover(img);
+}
+async function pumpHover(img) {
+  hoverBusy = true;
+  while (hoverNext) {                       // only the latest mouse position is asked for
+    const req = hoverNext; hoverNext = null;
+    const res = await call("probe", [req.t]);
+    if (!res.ok || !img.isConnected) break;
+    drawHover(img, res, req);
+  }
+  hoverBusy = false;
+}
+function drawHover(img, res, req) {
+  const g = plotGeom, out = $("output"), line = $("hover-line"), tip = $("hover-tip");
+  if (!g || !line || !tip) return;
+  const box = plotBox(img), o = out.getBoundingClientRect();
+  const xpx = box.x + (g.left + (res.t - g.xlim[0]) / (g.xlim[1] - g.xlim[0]) * (g.right - g.left)) * box.w;
+  line.style.left = `${xpx - o.left + out.scrollLeft}px`;
+  line.style.top = `${box.y + g.top * box.h - o.top}px`;
+  line.style.height = `${(g.bottom - g.top) * box.h}px`;
+  line.hidden = false;
+  const num = (v) => (Number.isInteger(v) ? String(v) : String(+v.toPrecision(5)));
+  const MAX = 14;
+  tip.innerHTML = `<div class="tip-t">t = ${num(res.t)}</div>` + res.rows.slice(0, MAX).map((r) =>
+    `<div class="tip-row"><i style="background:${colors[r.name] || "#888"}"></i><span>${r.name}</span>` +
+    `<b>${num(r.value)}${r.sd !== undefined ? ` ± ${num(r.sd)}` : ""}</b></div>`).join("") +
+    (res.rows.length > MAX ? `<div class="tip-more">+${res.rows.length - MAX} more</div>` : "");
+  tip.hidden = false;
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let x = req.mx - o.left + 14, y = req.my - o.top + 14;
+  if (x + tw > o.width) x = req.mx - o.left - tw - 14;
+  if (y + th > o.height) y = Math.max(0, o.height - th - 4);
+  tip.style.left = `${Math.max(0, x)}px`; tip.style.top = `${y}px`;
 }
 
 function needSpecies() {
@@ -446,3 +508,28 @@ $("validate").onclick = () => withBusy(async () => {
 
 setButtons(false);
 loadExamples();
+
+// ---------- drag the edge of the model panel to make it wider (the plot gets the remaining space) ----------
+(function splitter() {
+  const bar = $("splitter"), main = document.querySelector("main"), editor = $("editor");
+  const MIN_PLOT = 380;
+  function apply(px) {
+    if (px === null) { main.style.removeProperty("--editor-w"); return; }
+    const room = main.clientWidth - 24 - MIN_PLOT - (getComputedStyle(main).gridTemplateColumns.split(" ").length > 2 ? 360 : 0);
+    main.style.setProperty("--editor-w", `${Math.max(300, Math.min(px, room))}px`);
+  }
+  const saved = Number(localStorage.getItem("editorWidth"));
+  if (saved) apply(saved);
+  bar.onpointerdown = (e) => {
+    e.preventDefault();
+    bar.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = editor.getBoundingClientRect().width;
+    bar.onpointermove = (m) => apply(w0 + m.clientX - x0);
+    bar.onpointerup = () => {
+      bar.onpointermove = bar.onpointerup = null;
+      localStorage.setItem("editorWidth", String(Math.round(editor.getBoundingClientRect().width)));
+      scheduleReplot();          // redraw the plot for its new size
+    };
+  };
+  bar.ondblclick = () => { apply(null); localStorage.removeItem("editorWidth"); scheduleReplot(); };
+})();
