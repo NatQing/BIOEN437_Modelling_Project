@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const VERSION = "20261209e";   // bump when files change so browsers do not mix old and new files
+const VERSION = "20261209f";   // bump when files change so browsers do not mix old and new files
 const worker = new Worker(`static/worker.js?v=${VERSION}`);
 let nextId = 1;
 const pending = new Map();       // call id -> { resolve, onProgress, onPreview }
@@ -232,10 +232,82 @@ function showImage(r) {
   img.alt = "Simulation plot";
   img.onmousemove = onHover;
   img.onmouseleave = hideHover;
+  img.onclick = onPin;
+  pinned = null;
+  const pinLine = document.createElement("div"); pinLine.id = "pin-line"; pinLine.hidden = true;
+  const pinPanel = document.createElement("div"); pinPanel.id = "pin-panel"; pinPanel.hidden = true;
   const line = document.createElement("div"); line.id = "hover-line"; line.hidden = true;
   const tip = document.createElement("div"); tip.id = "hover-tip"; tip.hidden = true;
-  $("output").append(img, line, tip);
+  $("output").append(img, line, tip, pinLine, pinPanel);
 }
+
+// ---------- click to pin a time point: a marker on the plot and a scrollable list of every plotted variable ----------
+let pinned = null;     // last probe result for the pinned point
+const fmtNum = (v) => (Number.isInteger(v) ? String(v) : String(+v.toPrecision(5)));
+function timeAt(e, img) {
+  const g = plotGeom;
+  if (!g || busy || !img.naturalWidth) return null;
+  const box = plotBox(img);
+  const fx = (e.clientX - box.x) / box.w, fy = (e.clientY - box.y) / box.h;
+  if (fx < g.left || fx > g.right || fy < g.top || fy > g.bottom) return null;
+  return g.xlim[0] + (fx - g.left) / (g.right - g.left) * (g.xlim[1] - g.xlim[0]);
+}
+async function onPin(e) {
+  const img = e.currentTarget, t = timeAt(e, img);
+  if (t === null) return;
+  const res = await call("probe", [t]);
+  if (!res.ok || !img.isConnected) return;
+  pinned = res;
+  drawPin();
+}
+function closePin() {
+  pinned = null;
+  for (const id of ["pin-line", "pin-panel"]) { const el = $(id); if (el) el.hidden = true; }
+  document.querySelectorAll(".pin-dot").forEach((d) => d.remove());
+}
+function drawPin() {
+  const img = document.querySelector("#output img.plot"), g = plotGeom;
+  const line = $("pin-line"), panel = $("pin-panel");
+  document.querySelectorAll(".pin-dot").forEach((d) => d.remove());
+  if (!pinned || !img || !g || !line || !panel) return;
+  const out = $("output"), o = out.getBoundingClientRect(), box = plotBox(img);
+  const xf = g.left + (pinned.t - g.xlim[0]) / (g.xlim[1] - g.xlim[0]) * (g.right - g.left);
+  if (xf < g.left - 1e-6 || xf > g.right + 1e-6) { closePin(); return; }
+  line.style.left = `${box.x + xf * box.w - o.left}px`;
+  line.style.top = `${box.y + g.top * box.h - o.top}px`;
+  line.style.height = `${(g.bottom - g.top) * box.h}px`;
+  line.hidden = false;
+  if (g.ylim) {                                  // a dot on the line for each variable (inside the visible range)
+    for (const r of pinned.rows.slice(0, 60)) {
+      const yf = g.top + (g.ylim[1] - r.value) / (g.ylim[1] - g.ylim[0]) * (g.bottom - g.top);
+      if (yf < g.top || yf > g.bottom) continue;
+      const dot = document.createElement("div");
+      dot.className = "pin-dot";
+      dot.style.background = colors[r.name] || "#888";
+      dot.style.left = `${box.x + xf * box.w - o.left}px`;
+      dot.style.top = `${box.y + yf * box.h - o.top}px`;
+      out.append(dot);
+    }
+  }
+  panel.innerHTML = "";
+  const head = document.createElement("div"); head.className = "pin-head";
+  const title = document.createElement("b"); title.textContent = `t = ${fmtNum(pinned.t)}`;
+  const count = document.createElement("span"); count.className = "hint"; count.textContent = `${pinned.rows.length} variable${pinned.rows.length === 1 ? "" : "s"}`;
+  const x = document.createElement("button"); x.type = "button"; x.textContent = "✕"; x.title = "Remove the pinned point (Esc)"; x.onclick = closePin;
+  head.append(title, count, x);
+  const list = document.createElement("div"); list.className = "pin-list";
+  for (const r of pinned.rows) {
+    const row = document.createElement("div"); row.className = "tip-row";
+    const sw = document.createElement("i"); sw.style.background = colors[r.name] || "#888";
+    const nm = document.createElement("span"); nm.textContent = r.name;
+    const val = document.createElement("b"); val.textContent = fmtNum(r.value) + (r.sd !== undefined ? ` ± ${fmtNum(r.sd)}` : "");
+    row.append(sw, nm, val); list.append(row);
+  }
+  panel.append(head, list);
+  panel.hidden = false;
+}
+window.addEventListener("resize", () => { if (pinned) drawPin(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePin(); });
 
 // ---------- hover read-out: time and the value of each plotted variable under the mouse ----------
 function hideHover() {

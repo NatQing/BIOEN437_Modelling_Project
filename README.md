@@ -25,6 +25,8 @@ Python runs in the browser (Pyodide, in a Web Worker); nothing is installed and 
   re-plot from the stored runs (no simulation); the CSV always holds the whole run.
 - **Hover read-out**: move the mouse over the plot to see the time point and each plotted variable's value there
   (ensemble: mean ± SD at the nearest grid point; single run: the count at that time).
+- **Click to pin a time point**: a dashed marker with a dot per variable, and a panel with the time and a scrollable
+  list of every plotted variable's value (the hover box shows the first 14). Click elsewhere to move it; ✕ or Esc removes it.
 - **Resizable model box**: drag the right edge of the model panel to widen it (double-click to reset); the plot gets
   the remaining space and is redrawn at its new size. The width is remembered.
 - Plot size follows the window; **Download CSV** (single run: event table; ensemble: grid with mean, SD and runs).

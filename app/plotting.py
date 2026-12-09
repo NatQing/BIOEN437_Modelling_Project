@@ -55,7 +55,8 @@ def plot_geometry(fig, dpi=110, pad=0.1):
     top = (tight.y1 + pad - box.y1 * scale) / h
     bottom = (tight.y1 + pad - box.y0 * scale) / h
     x0, x1 = ax.get_xlim()
-    return {"left": left, "right": right, "top": top, "bottom": bottom, "xlim": [x0, x1],
+    y0, y1 = ax.get_ylim()
+    return {"left": left, "right": right, "top": top, "bottom": bottom, "xlim": [x0, x1], "ylim": [y0, y1],
             "width": round(w * dpi), "height": round(h * dpi)}
 
 
